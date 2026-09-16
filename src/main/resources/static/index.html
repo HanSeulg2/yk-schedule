@@ -737,7 +737,25 @@
             <h3 style="margin-top: 0;">근무자 정보 수정</h3>
             <input type="text" id="edit-emp-name" placeholder="이름" style="margin-top: 1rem; width: 100%; padding: 0.6rem; border-radius: 6px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white;">
             <input type="password" id="edit-emp-pin" placeholder="PIN (기본 0000)" maxlength="4" style="margin-top: 0.5rem; width: 100%; padding: 0.6rem; border-radius: 6px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white;">
-            <input type="number" id="edit-emp-wage" placeholder="시급" style="margin-top: 0.5rem; width: 100%; padding: 0.6rem; border-radius: 6px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white;">
+            <div style="margin-top: 1rem; padding: 0.8rem; background: rgba(0,0,0,0.3); border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <label style="color: white; font-size: 0.9rem; margin: 0;">시점별 시급 이력</label>
+                    <button id="add-wage-history-btn" class="btn outline-light btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">+ 추가</button>
+                </div>
+                <div id="wage-history-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 120px; overflow-y: auto;">
+                    <!-- JS generated -->
+                </div>
+                <div id="add-wage-history-form" style="display: none; margin-top: 0.5rem; border-top: 1px dashed rgba(255,255,255,0.2); padding-top: 0.5rem;">
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input type="date" id="new-wage-date" style="flex: 1; padding: 0.4rem; border-radius: 4px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white; font-size: 0.85rem;">
+                        <input type="number" id="new-wage-amount" placeholder="시급" style="flex: 1; padding: 0.4rem; border-radius: 4px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white; font-size: 0.85rem;">
+                    </div>
+                    <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+                        <button id="cancel-add-wage-btn" class="btn outline-light btn-sm w-full">취소</button>
+                        <button id="confirm-add-wage-btn" class="btn primary btn-sm w-full">저장</button>
+                    </div>
+                </div>
+            </div>
             
             <div style="margin-top: 1rem; background: rgba(255,255,255,0.05); padding: 0.8rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; gap: 0.5rem;">
                 <div>
@@ -879,7 +897,7 @@
     <!-- SheetJS for Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <!-- App Script -->
-    <script src="app.js?v=1.62"></script>
+    <script src="app.js?v=1.64"></script>
     
     <!-- PWA Service Worker Registration -->
     <script>

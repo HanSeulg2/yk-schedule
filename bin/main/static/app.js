@@ -184,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const editEmpModal = document.getElementById('edit-emp-modal');
     const editEmpNameInput = document.getElementById('edit-emp-name');
     const editEmpPinInput = document.getElementById('edit-emp-pin');
-    const editEmpWageInput = document.getElementById('edit-emp-wage');
+
     const editEmpColorsContainer = document.getElementById('edit-emp-colors');
     const toggleResignEmpBtn = document.getElementById('toggle-resign-emp-btn');
     const cancelEditEmpBtn = document.getElementById('cancel-edit-emp-btn');
@@ -441,6 +441,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     name: data.name,
                     pin: data.pin,
                     hourlyWage: data.hourlyWage || defaultWage,
+                    wageHistory: data.wageHistory || [],
                     color1: data.color1 || colors[0][0],
                     color2: data.color2 || colors[0][1],
                     isResigned: data.isResigned || false,
@@ -2230,6 +2231,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 name,
                 pin,
                 hourlyWage: wage,
+                wageHistory: [{ startDate: '2000-01-01', wage: wage }],
                 color1: colorPair[0],
                 color2: colorPair[1],
                 applyHolidayAllowance: applyHolidayAllowance,
@@ -2329,15 +2331,80 @@ document.addEventListener('DOMContentLoaded', () => {
 
     showResignedCb.addEventListener('change', renderEmployees);
 
+    let editingWageHistory = [];
+
+    function renderWageHistoryList() {
+        const listContainer = document.getElementById('wage-history-list');
+        if (!listContainer) return;
+        listContainer.innerHTML = '';
+        editingWageHistory.sort((a, b) => b.startDate.localeCompare(a.startDate)); // descending
+        
+        editingWageHistory.forEach((h, index) => {
+            const item = document.createElement('div');
+            item.style = 'display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);';
+            item.innerHTML = `
+                <div style="display:flex; gap: 0.5rem; align-items:center;">
+                    <span style="color:var(--text-muted); font-size: 0.8rem; background:rgba(0,0,0,0.3); padding:2px 4px; border-radius:3px;">${h.startDate}</span>
+                    <span style="color:white; font-size: 0.95rem; font-weight:600;">${h.wage.toLocaleString()}원</span>
+                </div>
+                <button class="delete-wage-btn" style="background:transparent; border:none; color:var(--danger); cursor:pointer; font-size:1.2rem; line-height:1; padding:0 4px;">&times;</button>
+            `;
+            item.querySelector('.delete-wage-btn').addEventListener('click', () => {
+                if (editingWageHistory.length <= 1) {
+                    alert('최소 1개의 시급 이력이 필요합니다.');
+                    return;
+                }
+                editingWageHistory.splice(index, 1);
+                renderWageHistoryList();
+            });
+            listContainer.appendChild(item);
+        });
+    }
+
+    const addWageHistoryBtn = document.getElementById('add-wage-history-btn');
+    if (addWageHistoryBtn) {
+        addWageHistoryBtn.addEventListener('click', () => {
+            document.getElementById('add-wage-history-form').style.display = 'block';
+        });
+        document.getElementById('cancel-add-wage-btn').addEventListener('click', () => {
+            document.getElementById('add-wage-history-form').style.display = 'none';
+        });
+        document.getElementById('confirm-add-wage-btn').addEventListener('click', () => {
+            const date = document.getElementById('new-wage-date').value;
+            const amount = parseInt(document.getElementById('new-wage-amount').value, 10);
+            if (!date || isNaN(amount)) {
+                alert('적용 시작일과 시급을 입력해주세요.');
+                return;
+            }
+            // Check if date already exists
+            const existingIdx = editingWageHistory.findIndex(w => w.startDate === date);
+            if (existingIdx !== -1) {
+                editingWageHistory[existingIdx].wage = amount;
+            } else {
+                editingWageHistory.push({ startDate: date, wage: amount });
+            }
+            document.getElementById('add-wage-history-form').style.display = 'none';
+            document.getElementById('new-wage-date').value = '';
+            document.getElementById('new-wage-amount').value = '';
+            renderWageHistoryList();
+        });
+    }
+
     function openEditEmpModal(emp) {
         editingEmpId = emp.id;
         editingEmpIsResigned = !!emp.isResigned;
         editingEmpSelectedColor = [emp.color1, emp.color2];
         
+        if (emp.wageHistory && emp.wageHistory.length > 0) {
+            editingWageHistory = JSON.parse(JSON.stringify(emp.wageHistory));
+        } else {
+            editingWageHistory = [{ startDate: '2000-01-01', wage: emp.hourlyWage || defaultWage }];
+        }
+        renderWageHistoryList();
+        
         if (emp) {
             editEmpNameInput.value = emp.name;
             editEmpPinInput.value = emp.pin || '0000';
-            editEmpWageInput.value = emp.hourlyWage || 10030;
             document.getElementById('edit-emp-holiday-allowance').checked = emp.applyHolidayAllowance !== false;
             document.getElementById('edit-emp-exclude-salary').checked = !!emp.excludeSalary;
         }
@@ -2397,19 +2464,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const newName = editEmpNameInput.value.trim();
         let newPin = editEmpPinInput.value.trim();
         if (newPin.length !== 4) newPin = '0000';
-        const newWageStr = editEmpWageInput.value.trim();
-        const newWage = newWageStr === '' ? defaultWage : parseInt(newWageStr, 10);
         if (!newName) return;
 
         try {
             confirmEditEmpBtn.textContent = '저장 중...';
+            // Sort wage history before saving just to be safe
+            editingWageHistory.sort((a, b) => b.startDate.localeCompare(a.startDate));
+            const latestWage = editingWageHistory[0].wage; // for backward compatibility fallback
+
             // Update employee
             const applyHolidayAllowance = document.getElementById('edit-emp-holiday-allowance').checked;
             const excludeSalary = document.getElementById('edit-emp-exclude-salary').checked;
             await db.collection('employees').doc(editingEmpId).update({
                 name: newName,
                 pin: newPin,
-                hourlyWage: newWage,
+                hourlyWage: latestWage,
+                wageHistory: editingWageHistory,
                 color1: editingEmpSelectedColor[0],
                 color2: editingEmpSelectedColor[1],
                 applyHolidayAllowance: applyHolidayAllowance,
@@ -3220,30 +3290,56 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
+    function getWageForDate(emp, dateStr) {
+        if (!emp.wageHistory || emp.wageHistory.length === 0) {
+            return emp.hourlyWage || defaultWage;
+        }
+        // wageHistory is expected to be sorted by startDate descending (newest first)
+        for (let i = 0; i < emp.wageHistory.length; i++) {
+            if (dateStr >= emp.wageHistory[i].startDate) {
+                return emp.wageHistory[i].wage;
+            }
+        }
+        // If date is earlier than all records, return the oldest one
+        return emp.wageHistory[emp.wageHistory.length - 1].wage;
+    }
+
     function calculateEmployeeSalaryData(emp, year, month) {
         const monthScheds = schedules.filter(s => {
             const d = new Date(s.date);
             return d.getFullYear() === year && d.getMonth() === month && s.empId === emp.id;
         }).sort((a,b) => a.date.localeCompare(b.date));
 
-        const wage = emp.hourlyWage || defaultWage;
+        // Display wage for the month (we use the last day of the month as reference, or the latest schedule's wage)
+        const lastDayOfMonth = new Date(year, month + 1, 0);
+        const displayWage = getWageForDate(emp, formatDateString(lastDayOfMonth));
         
         let totalGross = 0;
         let totalRest = 0;
         let totalNet = 0;
+        let totalBasePay = 0; // Accumulated base pay with varying daily wages
         
-        let weeklyHours = {};
+        // tracking weekly info
+        let weeklyInfo = {};
         let dailyBreakdown = [];
 
         monthScheds.forEach(sched => {
+            const schedWage = getWageForDate(emp, sched.date);
             const dur = calculateDuration(sched.start, sched.end);
             totalGross += dur.gross;
             totalRest += dur.rest;
             totalNet += dur.net;
+            
+            const dailyPay = dur.net * schedWage;
+            totalBasePay += dailyPay;
 
             const weekNo = getWeekNumber(new Date(sched.date));
-            if(!weeklyHours[weekNo]) weeklyHours[weekNo] = 0;
-            weeklyHours[weekNo] += dur.net;
+            if(!weeklyInfo[weekNo]) {
+                weeklyInfo[weekNo] = { hours: 0, lastWage: schedWage };
+            }
+            weeklyInfo[weekNo].hours += dur.net;
+            // Since monthScheds is sorted by date ascending, this will naturally capture the last wage of the week
+            weeklyInfo[weekNo].lastWage = schedWage;
 
             dailyBreakdown.push({
                 date: sched.date,
@@ -3251,36 +3347,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 gross: dur.gross,
                 rest: dur.rest,
                 net: dur.net,
-                pay: dur.net * wage
+                wage: schedWage,
+                pay: dailyPay
             });
         });
 
         let totalAllowance = 0;
         let weeklyBreakdown = [];
-        
         const appliesAllowance = emp.applyHolidayAllowance !== false;
         
-        Object.keys(weeklyHours).forEach(weekNo => {
-            const hrs = weeklyHours[weekNo];
+        Object.keys(weeklyInfo).forEach(weekNo => {
+            const info = weeklyInfo[weekNo];
+            const hrs = info.hours;
             let isQualified = false;
             let allowance = 0;
             if(hrs >= 15 && appliesAllowance) {
                 isQualified = true;
                 const cappedHrs = Math.min(hrs, 40);
-                allowance = (cappedHrs / 40) * 8 * wage;
+                allowance = (cappedHrs / 40) * 8 * info.lastWage;
                 totalAllowance += allowance;
             }
             weeklyBreakdown.push({
                 weekNo: weekNo,
                 hours: hrs,
                 isQualified: isQualified,
-                allowance: allowance
+                allowance: allowance,
+                wageUsed: info.lastWage
             });
         });
 
-        const estimatedSalary = (totalNet * wage) + totalAllowance;
+        const estimatedSalary = totalBasePay + totalAllowance;
         
-        return { emp, year, month, wage, totalGross, totalRest, totalNet, totalAllowance, estimatedSalary, dailyBreakdown, weeklyBreakdown };
+        return { emp, year, month, wage: displayWage, totalGross, totalRest, totalNet, totalBasePay, totalAllowance, estimatedSalary, dailyBreakdown, weeklyBreakdown };
     }
 
     function renderSalaryView(baseDate) {
@@ -3324,7 +3422,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const estimatedSalary = rawData.estimatedSalary;
             if (!emp.excludeSalary) {
                 currentMonthTotal += estimatedSalary;
-                currentMonthBase += (rawData.totalNet * rawData.wage);
+                currentMonthBase += rawData.totalBasePay;
                 currentMonthAllowance += rawData.totalAllowance;
             } else {
                 currentMonthSavedTotal += estimatedSalary;
@@ -3548,7 +3646,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const emp = employees.find(e => e.id === s.empId);
                 if(emp && !emp.excludeSalary) {
                     const hrs = calculateDuration(s.start, s.end).net;
-                    const wage = parseInt(emp.wage) || defaultWage;
+                    const wage = getWageForDate(emp, s.date);
                     const dateObj = new Date(s.date);
                     dowTotals[dateObj.getDay()] += (hrs * wage);
                 }
@@ -3647,7 +3745,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Summary
         document.getElementById('payslip-total-hours').textContent = `${data.totalNet.toFixed(1)}시간`;
         document.getElementById('payslip-applied-wage').textContent = `${data.wage.toLocaleString()}원`;
-        document.getElementById('payslip-base-total').textContent = `${Math.round(data.totalNet * data.wage).toLocaleString()}원`;
+        document.getElementById('payslip-base-total').textContent = `${Math.round(data.totalBasePay).toLocaleString()}원`;
         document.getElementById('payslip-holiday-total').textContent = `+ ${Math.round(data.totalAllowance).toLocaleString()}원`;
         document.getElementById('payslip-working-days').textContent = `총 ${data.dailyBreakdown.length}일 근무`;
 

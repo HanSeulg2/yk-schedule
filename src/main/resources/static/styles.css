@@ -1590,31 +1590,30 @@ input:focus, select:focus {
         width: 100%;
         height: auto;
         border-radius: 4px;
-        padding: 0.1rem;
+        padding: 0.2rem 0.1rem;
         margin: 0 0 2px 0;
         color: white;
-        font-size: 0.6rem;
+        font-size: 0.65rem;
         box-shadow: none;
         flex-shrink: 0;
-        background: rgba(0,0,0,0.3) !important;
+        background: linear-gradient(135deg, var(--bg-color-1), var(--bg-color-2)) !important;
         overflow: hidden;
     }
     .monthly-schedule-item > * {
         display: flex !important;
     }
     .monthly-schedule-item .emp-avatar {
-        width: 12px !important;
-        height: 12px !important;
-        font-size: 0.45rem !important;
-        margin-right: -2px; /* Pull text closer */
-    }
-    /* Hide the employee full name, only show time to save space since avatar has the initial */
-    .monthly-schedule-item span:first-child {
         display: none !important;
     }
+    .monthly-schedule-item span:first-child {
+        display: block !important;
+        font-size: 0.65rem !important;
+        text-align: left;
+    }
     .monthly-schedule-item span:last-child {
-        font-size: 0.55rem !important;
-        color: white !important;
+        font-size: 0.6rem !important;
+        color: rgba(255,255,255,0.9) !important;
+        text-align: left;
     }
     .mobile-monthly-detail {
         min-height: 200px;

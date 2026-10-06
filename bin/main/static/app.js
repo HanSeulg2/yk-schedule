@@ -2604,7 +2604,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function getAvatarHtml(name, color1, color2) {
-        const displayChar = name ? (name.length >= 2 ? name.charAt(1) : name.charAt(0)) : '?';
+        const displayChar = name ? name.charAt(Math.floor(name.length / 2) - (name.length % 2 === 0 ? 1 : 0)) : '?';
         const bg = (color1 && color2) ? `linear-gradient(135deg, ${color1}, ${color2})` : (color1 || '#3b82f6');
         return `<div class="emp-avatar" style="width: 24px; height: 24px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 0.75rem; font-weight: 700; color: white; background: ${bg}; flex-shrink: 0; box-shadow: 0 1px 2px rgba(0,0,0,0.3); line-height: 1;">${displayChar}</div>`;
     }
@@ -3004,8 +3004,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 cell.appendChild(item);
             });
             
-            // Mobile detail view on click
+            // Mobile detail view on click and double tap for daily view
+            let lastCellClickTime = 0;
             cell.addEventListener('click', () => {
+                const currentTime = new Date().getTime();
+                const timeDiff = currentTime - lastCellClickTime;
+                
+                if (timeDiff < 400 && timeDiff > 0) {
+                    // Double click/tap
+                    currentDate = new Date(dateStr);
+                    setViewMode('daily');
+                    lastCellClickTime = 0;
+                    return;
+                }
+                lastCellClickTime = currentTime;
+
                 if (window.innerWidth <= 768) {
                     document.querySelectorAll('.monthly-day').forEach(el => el.classList.remove('selected-day'));
                     cell.classList.add('selected-day');
@@ -3182,23 +3195,34 @@ document.addEventListener('DOMContentLoaded', () => {
                 cell.appendChild(item);
             });
             
-            // Admin Calendar cell click to Quick Add
+            // Admin Calendar cell click to Quick Add (double click)
+            let lastAdminCellClickTime = 0;
             cell.addEventListener('click', (e) => {
                 // Ignore if clicked on schedule item (they have their own handler)
                 if (e.target.closest('.monthly-schedule-item')) return;
                 
-                quickAddDateInput.value = dateStr;
-                quickAddModal.style.display = 'flex';
-                
-                // Populate presets dynamically
-                if (quickAddPresetSelect) {
-                    quickAddPresetSelect.innerHTML = '<option value="">직접 입력</option>';
-                    presets.forEach(p => {
-                        const opt = document.createElement('option');
-                        opt.value = p.id;
-                        opt.textContent = `${p.name} (${p.start}~${p.end})`;
-                        quickAddPresetSelect.appendChild(opt);
-                    });
+                const currentTime = new Date().getTime();
+                const timeDiff = currentTime - lastAdminCellClickTime;
+
+                if (timeDiff < 400 && timeDiff > 0) {
+                    quickAddDateInput.value = dateStr;
+                    quickAddModal.style.display = 'flex';
+                    
+                    // Populate presets dynamically
+                    if (quickAddPresetSelect) {
+                        quickAddPresetSelect.innerHTML = '<option value="">직접 입력</option>';
+                        presets.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p.id;
+                            opt.dataset.start = p.start;
+                            opt.dataset.end = p.end;
+                            opt.textContent = `${p.name} (${p.start}~${p.end})`;
+                            quickAddPresetSelect.appendChild(opt);
+                        });
+                    }
+                    lastAdminCellClickTime = 0;
+                } else {
+                    lastAdminCellClickTime = currentTime;
                 }
             });
 
@@ -4086,24 +4110,5 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (schedulePreset) {
-        schedulePreset.addEventListener('change', (e) => {
-            const opt = e.target.options[e.target.selectedIndex];
-            if (opt.value) {
-                if (startTimeInput) startTimeInput.value = opt.dataset.start;
-                if (endTimeInput) endTimeInput.value = opt.dataset.end;
-            }
-        });
-    }
-
-    if (quickAddPresetSelect) {
-        quickAddPresetSelect.addEventListener('change', (e) => {
-            const opt = e.target.options[e.target.selectedIndex];
-            if (opt.value) {
-                if (quickAddStartInput) quickAddStartInput.value = opt.dataset.start;
-                if (quickAddEndInput) quickAddEndInput.value = opt.dataset.end;
-            }
-        });
-    }
 
 });

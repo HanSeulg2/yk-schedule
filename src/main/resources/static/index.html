@@ -11,7 +11,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
     <!-- Cache busting parameter -->
-    <link rel="stylesheet" href="styles.css?v=1.48">
+    <link rel="stylesheet" href="styles.css?v=1.49">
     
     <!-- PWA Settings -->
     <link rel="manifest" href="manifest.json">
@@ -361,13 +361,13 @@
 
                 <!-- 재고 관리 뷰 -->
                 <div class="timeline-wrapper" id="view-container-inventory" style="display: none; padding: 1.5rem;">
-                    <div style="background: rgba(0,0,0,0.2); padding: 1.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
+                    <div class="inventory-panel" style="background: rgba(0,0,0,0.2); padding: 1.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
                         <h3 style="color: white; margin: 0 0 1rem 0;">매장 재고 및 유통기한 관리</h3>
                         <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: -0.5rem; margin-bottom: 1rem;">야채, 소스, 냉동식품, 용기 등 매장 재고 상태와 날짜를 시각적으로 관리합니다.</p>
                         
                         <!-- 일일 재고 점검 상태 배너 -->
                         <div id="inventory-check-banner" style="display: flex; justify-content: space-between; align-items: center; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); padding: 0.8rem 1rem; border-radius: 8px; margin-bottom: 1.5rem; transition: all 0.3s ease;">
-                            <div style="display: flex; align-items: center; gap: 0.8rem;">
+                            <div class="inventory-check-info" style="display: flex; align-items: center; gap: 0.8rem;">
                                 <div style="font-size: 1.5rem;" id="inventory-check-icon">🔴</div>
                                 <div>
                                     <div style="color: white; font-weight: 600; font-size: 1.05rem;" id="inventory-check-title">오늘 재고 점검: 미완료</div>
@@ -377,8 +377,8 @@
                             <button id="complete-inventory-check-btn" class="btn primary">점검 완료하기</button>
                         </div>
                         
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                        <div class="inventory-toolbar" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                            <div class="inventory-toolbar-left" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                                 <select id="new-inventory-category" onchange="if(typeof renderInventory === 'function') renderInventory()" style="padding: 0.6rem; border-radius: 4px; border: 1px solid var(--panel-border); background: rgba(0,0,0,0.3); color: white; width: 120px;">
                                     <option value="all" selected>전체 보기</option>
                                     <option value="none">구분 없음</option>
@@ -387,7 +387,7 @@
                                 <button id="add-inventory-btn" class="btn primary" style="height: 42px;">품목 추가</button>
                                 <button id="manage-category-btn" class="btn outline-light" style="height: 42px;">구분 관리</button>
                             </div>
-                            <div style="display: flex; gap: 0.5rem;">
+                            <div class="inventory-toolbar-right" style="display: flex; gap: 0.5rem;">
                                 <button id="save-all-inventory-btn" class="btn primary" onclick="saveAllInventory()">💾 전체 저장</button>
                                 <button id="toggle-disposal-btn" class="btn secondary">📄 폐기 보관함 보기</button>
                             </div>

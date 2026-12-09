@@ -1642,6 +1642,98 @@ input:focus, select:focus {
         max-width: 95% !important;
     }
     
+    /* 재고 관리 화면 모바일 레이아웃 */
+    #view-container-inventory {
+        padding: 0.75rem !important;
+        padding-bottom: 90px !important;
+        overflow-x: hidden;
+    }
+    #view-container-inventory .inventory-panel {
+        padding: 1rem !important;
+    }
+    #inventory-check-banner {
+        flex-wrap: wrap;
+        gap: 0.8rem;
+    }
+    #inventory-check-banner .inventory-check-info {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    #inventory-check-title {
+        word-break: keep-all;
+    }
+    #complete-inventory-check-btn {
+        flex: 1 1 100%;
+        white-space: nowrap;
+        min-height: 44px;
+    }
+    .inventory-toolbar {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 0.6rem;
+    }
+    .inventory-toolbar-left {
+        width: 100%;
+    }
+    .inventory-toolbar-left select,
+    .inventory-toolbar-left input {
+        width: 100% !important;
+        min-width: 0;
+        box-sizing: border-box;
+        font-size: 16px; /* iOS 입력 시 자동 확대 방지 */
+    }
+    .inventory-toolbar-left .btn,
+    .inventory-toolbar-right .btn {
+        flex: 1 1 0;
+        min-width: 0;
+        white-space: nowrap;
+        height: 44px !important;
+        padding: 0 0.8rem;
+    }
+    .inventory-toolbar-right {
+        width: 100%;
+    }
+    .mobile-inventory-card {
+        min-width: 0;
+        box-sizing: border-box;
+    }
+    .mobile-inventory-card input,
+    .mobile-inventory-card select {
+        box-sizing: border-box;
+        min-width: 0;
+    }
+    .mobile-inventory-card-header {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    .mobile-inventory-card-header select {
+        max-width: 50%;
+    }
+    .mobile-inventory-card-header .status-badge {
+        white-space: nowrap;
+        font-size: 0.75rem;
+        padding: 0.25rem 0.55rem;
+    }
+    .mobile-inventory-card-header .status-badge br {
+        display: none;
+    }
+    .mobile-inventory-card-header label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        white-space: nowrap;
+    }
+    .mobile-inventory-card-header label input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+    }
+    .mobile-inventory-card-row > input,
+    .mobile-inventory-card-row > div {
+        flex: 1;
+        min-width: 0;
+    }
+
     /* Payslip Mobile Adjustments */
     .payslip-body {
         padding: 1rem !important; /* Reduce padding from 1.5rem */

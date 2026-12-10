@@ -538,6 +538,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = t.closest('[data-id]');
         const it = row && state.byId[row.dataset.id];
         if (!it) return;
+        // 입고 확인은 직원 누구나 (받은 사람 이름을 기록)
+        if (act === 'receive') { openReceive(it); return; }
         requireAdmin(async () => {
             try {
                 if (act === 'ordered') {
@@ -590,6 +592,9 @@ document.addEventListener('DOMContentLoaded', () => {
         openModal(`
             <h3 class="inv-modal-title">${esc(it.name)} 입고</h3>
             <p class="inv-muted">받은 수량만큼 현재 수량(${it.quantity}${esc(it.unit)})에 더합니다. 입고 시각은 자동으로 기록됩니다.</p>
+            <div class="form-group"><label>받은 사람</label>
+                <select id="inv-recv-emp">${checkerOptions()}</select>
+            </div>
             <div class="form-group"><label>받은 수량</label>
                 <input type="text" inputmode="numeric" pattern="[0-9]*" id="inv-recv-qty" placeholder="예: 5">
             </div>
@@ -609,6 +614,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const qtyEl = m.querySelector('#inv-recv-qty');
             setTimeout(() => qtyEl.focus(), 50);
             m.querySelector('#inv-recv-save').addEventListener('click', async () => {
+                const empSel = m.querySelector('#inv-recv-emp');
+                if (!empSel.value) { toast('받은 사람 이름을 선택해 주세요.', 'error'); empSel.focus(); return; }
+                const empName = empSel.options[empSel.selectedIndex].text;
+                localStorage.setItem(CHECKER_KEY, empSel.value);
                 const qty = parseInt(qtyEl.value.replace(/[^0-9]/g, ''), 10);
                 if (!qty || qty <= 0) { toast('받은 수량을 1 이상 입력해 주세요.', 'error'); qtyEl.focus(); return; }
                 const site = m.querySelector('#inv-recv-site').value.trim();
@@ -619,7 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (expEl && expEl.value) patch.expiryDate = expEl.value;
                 try {
                     await db.collection('inventory').doc(it.id).set(patch, { merge: true });
-                    logEvent(it, 'received', { qty, site, price });
+                    logEvent(it, 'received', { qty, site, price, empName });
                     closeModal();
                     toast(`${it.name} ${qty}${it.unit || '개'} 입고했습니다.`);
                 } catch (e) {

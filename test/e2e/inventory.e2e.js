@@ -173,6 +173,7 @@ async function openInventory(page) {
     assert.strictEqual((await store(page, 'inventory', 'chicken')).orderState, 'ordered');
     await page.locator('#inv-pane-order .inv-order-row[data-id="chicken"] [data-act="receive"]').click();
     await page.waitForSelector('#inv-recv-qty');
+    assert.strictEqual(await page.locator('#inv-recv-emp').inputValue(), 'e2', 'receiver defaults to saved name');
     await page.fill('#inv-recv-qty', '10');
     await page.fill('#inv-recv-price', '35000');
     await page.screenshot({ path: path.join(OUT, '5-receive-mobile.png') });
@@ -232,6 +233,22 @@ async function openInventory(page) {
     await openInventory(desk);
     await desk.waitForTimeout(200);
     await desk.screenshot({ path: path.join(OUT, '8-check-desktop.png') });
+
+    // 입고 확인은 비밀번호 없이 직원 누구나
+    await desk.locator('.inv-tab[data-tab="order"]').click();
+    await desk.locator('#inv-pane-order .inv-order-row[data-id="bag"] [data-act="receive"]').click();
+    await desk.waitForSelector('#inv-recv-qty');
+    assert.ok(!(await desk.locator('#password-modal').isVisible()), 'receive must not ask admin password');
+    await desk.fill('#inv-recv-qty', '50');
+    await desk.click('#inv-recv-save');
+    await desk.waitForTimeout(100);
+    assert.strictEqual((await store(desk, 'inventory', 'bag')).quantity, 150, 'receiver name required');
+    await desk.selectOption('#inv-recv-emp', 'e1');
+    await desk.click('#inv-recv-save');
+    await desk.waitForTimeout(150);
+    assert.strictEqual((await store(desk, 'inventory', 'bag')).quantity, 200);
+    const recvLog = Object.values(await store(desk, 'inventoryLogs')).find(l => l.type === 'received');
+    assert.strictEqual(recvLog.empName, '김민지');
 
     await browser.close();
     server.close();

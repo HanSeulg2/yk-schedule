@@ -4,8 +4,8 @@
   "description": "영칼로리포케 근무자 스케줄 및 재고 관리 앱",
   "start_url": "/index.html",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#3b82f6",
+  "background_color": "#0f1f1c",
+  "theme_color": "#0f1f1c",
   "icons": [
     {
       "src": "/icon.svg",

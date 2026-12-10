@@ -174,7 +174,8 @@
             if (!fixed.has(site)) fixed.set(site, { title: site || '구매처 미지정', url: '', items: [], unnamed: !site });
             const g = fixed.get(site);
             g.items.push(it);
-            if (!g.url && it.purchaseUrl) g.url = it.purchaseUrl;
+            // 구매처 이름이 있는 묶음만 대표 [사이트 열기]를 둔다 (미지정 묶음은 품목별 링크만)
+            if (site && !g.url && it.purchaseUrl) g.url = it.purchaseUrl;
         });
         const named = Array.from(fixed.values()).filter(g => !g.unnamed).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
         const unnamed = Array.from(fixed.values()).filter(g => g.unnamed);

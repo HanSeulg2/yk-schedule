@@ -473,7 +473,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const links = it.purchaseType === 'search'
                         ? `<a class="inv-link-btn" href="${esc(urls.coupang)}" target="_blank" rel="noopener">쿠팡 검색</a>
                            <a class="inv-link-btn" href="${esc(urls.naver)}" target="_blank" rel="noopener">네이버 검색</a>`
-                        : (it.purchaseUrl && it.purchaseUrl !== grp.url ? `<a class="inv-link-btn" href="${esc(it.purchaseUrl)}" target="_blank" rel="noopener">상품 열기</a>` : '');
+                        : (it.purchaseUrl ? `<a class="inv-link-btn" href="${esc(it.purchaseUrl)}" target="_blank" rel="noopener">상품 열기</a>` : '');
                     return `
                     <div class="inv-order-row" data-id="${esc(it.id)}">
                         <div class="inv-row-main">

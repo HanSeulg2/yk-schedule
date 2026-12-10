@@ -462,16 +462,6 @@ document.addEventListener('DOMContentLoaded', () => {
             updateBoard();
         });
         
-        // Presets
-        db.collection('presets').onSnapshot(snapshot => {
-            presets = [];
-            snapshot.forEach(doc => {
-                presets.push({ id: doc.id, ...doc.data() });
-            });
-            updatePresetSelects();
-            renderPresetManageList();
-        });
-
         db.collection('inventory').onSnapshot(snapshot => {
             inventoryData = {};
             snapshot.forEach(doc => {
@@ -956,6 +946,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     
+    // 모바일: 스케줄 화면 좌우로 밀어서 이전/다음 날짜(주, 달)
+    [viewContainerDaily, viewContainerWeekly, viewContainerMonthly].forEach(el => {
+        if (!el) return;
+        let sx = 0, sy = 0, tracking = false;
+        el.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) { tracking = false; return; }
+            sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true;
+        }, { passive: true });
+        el.addEventListener('touchend', (e) => {
+            if (!tracking) return;
+            tracking = false;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - sx, dy = t.clientY - sy;
+            if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) changeDate(dx < 0 ? 1 : -1);
+        }, { passive: true });
+    });
+    // 오늘 화면이면 1분마다 '지금 근무 중'과 현재 시각선 갱신
+    setInterval(() => {
+        if (viewMode === 'daily' && formatDateString(currentDate) === formatDateString(new Date())) {
+            renderTimeline(formatDateString(currentDate));
+        }
+    }, 60000);
+
     prevDateBtn.addEventListener('click', () => changeDate(-1));
     nextDateBtn.addEventListener('click', () => changeDate(1));
     todayBtn.addEventListener('click', () => {
@@ -1349,7 +1362,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateBoard() {
         if (viewMode === 'daily') {
             const dateStr = formatDateString(currentDate);
-            boardDateDisplay.textContent = `${dateStr} (${getDayName(currentDate)})`;
+            boardDateDisplay.textContent = formatDateLabel(currentDate);
             renderTimeline(dateStr);
             renderDailyHandover(dateStr);
         } else if (viewMode === 'weekly') {
@@ -2205,6 +2218,115 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<div class="emp-avatar" style="width: 24px; height: 24px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 0.75rem; font-weight: 700; color: white; background: ${bg}; flex-shrink: 0; box-shadow: 0 1px 2px rgba(0,0,0,0.3); line-height: 1;">${displayChar}</div>`;
     }
 
+    // ---- 스케줄 공통 헬퍼 ----
+    function escHtml(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function toMin(t) {
+        const [h, m] = String(t || '0:0').split(':').map(n => parseInt(n, 10) || 0);
+        return h * 60 + m;
+    }
+    // 시작/끝(분). 자정을 넘기면 끝에 24시간을 더한다.
+    function schedRange(sched) {
+        const s = toMin(sched.start);
+        let e = toMin(sched.end);
+        if (e < s) e += 24 * 60;
+        return { s, e };
+    }
+    function formatDuration(mins) {
+        const h = Math.floor(mins / 60), m = mins % 60;
+        if (!m) return `${h}시간`;
+        return h ? `${h}시간 ${m}분` : `${m}분`;
+    }
+    function formatDateLabel(date) {
+        return `${date.getMonth() + 1}월 ${date.getDate()}일 (${getDayName(date)})`;
+    }
+    // 근무 하나를 눌렀을 때: 관리자 비밀번호 확인 → 수정 창(삭제 버튼 포함)
+    function openScheduleEditor(schedId) {
+        pendingScheduleId = schedId;
+        passwordTargetAction = 'edit-schedule';
+        passwordModal.style.display = 'flex';
+    }
+    function nowMinutesFor(dateStr) {
+        const now = new Date();
+        if (formatDateString(now) !== dateStr) return null;
+        return now.getHours() * 60 + now.getMinutes();
+    }
+    // 모바일 목록용 한 줄 카드
+    function createScheduleRow(sched, state) {
+        const { s, e } = schedRange(sched);
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'sched-row' + (state ? ` is-${state}` : '');
+        row.style.setProperty('--item-color', sched.color1 || 'var(--primary)');
+        row.innerHTML = `
+            ${getAvatarHtml(sched.empName, sched.color1, sched.color2)}
+            <span class="sched-row-name">${escHtml(sched.empName)}</span>
+            <span class="sched-row-time">${escHtml(sched.start)}–${escHtml(sched.end)}</span>
+            <span class="sched-row-dur">${formatDuration(e - s)}</span>`;
+        row.setAttribute('aria-label', `${sched.empName} ${sched.start}부터 ${sched.end}까지, 눌러서 수정`);
+        row.addEventListener('click', () => openScheduleEditor(sched.id));
+        return row;
+    }
+    // 모바일 일간: 한눈에 보는 가로 막대 + 지금/이후/퇴근 묶음
+    function renderMobileDay(container, dateStr, dayScheds) {
+        container.innerHTML = '';
+        if (dayScheds.length === 0) {
+            container.innerHTML = '<div class="sched-empty">이 날은 등록된 근무가 없어요.</div>';
+            return;
+        }
+        const sorted = [...dayScheds].sort((a, b) => a.start.localeCompare(b.start));
+        const ranges = sorted.map(schedRange);
+        const startH = Math.min(TIMELINE_START, Math.floor(Math.min(...ranges.map(r => r.s)) / 60));
+        const endH = Math.max(TIMELINE_END, Math.ceil(Math.max(...ranges.map(r => r.e)) / 60));
+        const span = (endH - startH) * 60;
+        const pct = (m) => `${((m - startH * 60) / span) * 100}%`;
+        const nowMin = nowMinutesFor(dateStr);
+
+        const strip = document.createElement('div');
+        strip.className = 'shift-strip';
+        let ticks = '';
+        for (let h = startH; h <= endH; h += 3) {
+            ticks += `<span class="shift-tick" style="left:${pct(h * 60)}">${String(h % 24).padStart(2, '0')}</span>`;
+        }
+        let bars = '';
+        sorted.forEach((sched, i) => {
+            const r = ranges[i];
+            bars += `<div class="shift-lane"><span class="shift-lane-name">${escHtml(sched.empName)}</span><div class="shift-track"><span class="shift-bar" style="left:${pct(r.s)};width:${((r.e - r.s) / span) * 100}%;--c1:${sched.color1};--c2:${sched.color2 || sched.color1}"></span></div></div>`;
+        });
+        const nowLine = (nowMin !== null && nowMin >= startH * 60 && nowMin <= endH * 60)
+            ? `<span class="shift-now" style="left:${pct(nowMin)}"></span>` : '';
+        strip.innerHTML = `<div class="shift-axis">${ticks}</div><div class="shift-body">${bars}<div class="shift-overlay">${nowLine}</div></div>`;
+        container.appendChild(strip);
+
+        const groups = nowMin === null
+            ? [{ key: '', title: '', items: sorted }]
+            : [
+                { key: 'now', title: '지금 근무 중', items: sorted.filter((x, i) => ranges[i].s <= nowMin && nowMin < ranges[i].e) },
+                { key: 'next', title: '출근 예정', items: sorted.filter((x, i) => nowMin < ranges[i].s) },
+                { key: 'done', title: '퇴근', items: sorted.filter((x, i) => ranges[i].e <= nowMin) },
+            ];
+        groups.forEach(g => {
+            if (!g.items.length) return;
+            const sec = document.createElement('section');
+            sec.className = 'sched-group' + (g.key ? ` sched-group--${g.key}` : '');
+            if (g.title) sec.innerHTML = `<h3 class="sched-group-title">${g.title} <span>${g.items.length}명</span></h3>`;
+            g.items.forEach(sc => sec.appendChild(createScheduleRow(sc, g.key)));
+            container.appendChild(sec);
+        });
+    }
+    // 데스크톱 타임라인 현재 시각선
+    function renderNowLine(dateStr) {
+        const old = timelineGrid.querySelector('.timeline-now');
+        if (old) old.remove();
+        const nowMin = nowMinutesFor(dateStr);
+        if (nowMin === null || nowMin < TIMELINE_START * 60 || nowMin > TIMELINE_END * 60) return;
+        const line = document.createElement('div');
+        line.className = 'timeline-now';
+        line.style.left = `${((nowMin / 60 - TIMELINE_START) / TIMELINE_HOURS) * 100}%`;
+        timelineGrid.appendChild(line);
+    }
+
     function renderTimeline(dateStr) {
         timelineGrid.innerHTML = '';
         const mobileList = document.getElementById('mobile-daily-list');
@@ -2240,7 +2362,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sortedEmployees.forEach(emp => {
             const lane = document.createElement('div');
             lane.className = 'timeline-lane';
-            lane.innerHTML = `<div class="lane-label" style="display:flex; align-items:center; gap:6px;">${getAvatarHtml(emp.name, emp.color1, emp.color2)} <span>${emp.name}</span></div>`;
+            lane.innerHTML = `<div class="lane-label">${getAvatarHtml(emp.name, emp.color1, emp.color2)} <span>${escHtml(emp.name)}</span></div>`;
             
             const empSchedules = dailySchedules.filter(s => s.empId === emp.id).sort((a,b) => a.start.localeCompare(b.start));
             if (empSchedules.length > 0) hasSchedules = true;
@@ -2258,36 +2380,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 const block = createScheduleBlock(sched, sH, sM, eH, eM);
                 if (block) lane.appendChild(block);
                 
-                // Render mobile card
-                if (mobileList) {
-                    const card = document.createElement('div');
-                    card.className = 'mobile-schedule-card';
-                    card.style.setProperty('--item-color', sched.color1);
-                    
-                    const diff = (eH - sH) + (eM - sM)/60;
-                    
-                    card.innerHTML = `
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            ${getAvatarHtml(sched.empName, sched.color1, sched.color2)}
-                            <div>
-                                <div class="emp-name">${sched.empName}</div>
-                                <div class="duration">${diff}시간 근무</div>
-                            </div>
-                        </div>
-                        <div style="text-align: right;">
-                            <div class="time-range" style="font-size: 1.1rem; font-weight: bold; color: white;">${sched.start} ~ ${sched.end}</div>
-                        </div>
-                    `;
-                    mobileList.appendChild(card);
-                }
             });
             timelineGrid.appendChild(lane);
         });
         
         if (!hasSchedules) {
-            timelineGrid.insertAdjacentHTML('beforeend', `<div class="empty-state" style="position:absolute;width:100%;pointer-events:none"><p>${dateStr} 스케줄 없음.</p></div>`);
-            if (mobileList) mobileList.innerHTML = `<div class="empty-state"><p>${dateStr} 스케줄 없음.</p></div>`;
+            timelineGrid.insertAdjacentHTML('beforeend', `<div class="empty-state" style="position:absolute;width:100%;pointer-events:none"><p>이 날은 등록된 근무가 없어요.</p></div>`);
         }
+        if (mobileList) renderMobileDay(mobileList, dateStr, dailySchedules);
+        renderNowLine(dateStr);
     }
     
     function createScheduleBlock(sched, sHour, sMin, eHour, eMin) {
@@ -2304,37 +2405,9 @@ document.addEventListener('DOMContentLoaded', () => {
         block.style.width = `${((endDec - startDec) / TIMELINE_HOURS) * 100}%`;
         block.style.setProperty('--bg-color-1', sched.color1);
         block.style.setProperty('--bg-color-2', sched.color2);
-        block.innerHTML = `<span>${sched.start}~${sched.end}</span><button class="delete-schedule" data-id="${sched.id}">&times;</button>`;
-        block.querySelector('.delete-schedule').addEventListener('click', (e) => {
-            e.stopPropagation(); 
-            showConfirm(`${sched.empName} 님의 근무를 삭제하시겠습니까?`, () => {
-                pendingScheduleId = e.target.dataset.id;
-                passwordTargetAction = 'delete-schedule';
-                passwordModal.style.display = 'flex';
-            });
-        });
-        
-        let lastBlockClickTime = 0;
-        block.addEventListener('click', (e) => {
-            if (e.target.closest('.delete-schedule')) return;
-            const currentTime = new Date().getTime();
-            const timeDiff = currentTime - lastBlockClickTime;
-            if (timeDiff < 400 && timeDiff > 0) {
-                e.preventDefault();
-                e.stopPropagation();
-                pendingScheduleId = sched.id;
-                passwordTargetAction = 'edit-schedule';
-                passwordModal.style.display = 'flex';
-                lastBlockClickTime = 0;
-            } else {
-                lastBlockClickTime = currentTime;
-            }
-        });
-        block.addEventListener('dblclick', () => {
-            pendingScheduleId = sched.id;
-            passwordTargetAction = 'edit-schedule';
-            passwordModal.style.display = 'flex';
-        });
+        block.innerHTML = `<span>${escHtml(sched.start)}~${escHtml(sched.end)}</span>`;
+        block.title = `${sched.empName} ${sched.start}~${sched.end} (눌러서 수정)`;
+        block.addEventListener('click', () => openScheduleEditor(sched.id));
         return block;
     }
 
@@ -2394,7 +2467,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Desktop / Tablet 렌더링
         sortedEmployees.forEach(emp => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td class="emp-name-col" style="border-left: 4px solid ${emp.color1}"><div style="display:flex; align-items:center; gap:6px;">${getAvatarHtml(emp.name, emp.color1, emp.color2)} <span>${emp.name}</span></div></td>`;
+            tr.innerHTML = `<td class="emp-name-col" style="border-left: 4px solid ${emp.color1}"><div style="display:flex; align-items:center; gap:6px;">${getAvatarHtml(emp.name, emp.color1, emp.color2)} <span>${escHtml(emp.name)}</span></div></td>`;
             weekDates.forEach(date => {
                 const td = document.createElement('td');
                 const empDayScheds = schedules.filter(s => s.empId === emp.id && s.date === formatDateString(date)).sort((a,b) => a.start.localeCompare(b.start));
@@ -2403,38 +2476,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     item.className = 'weekly-schedule-item';
                     item.style.setProperty('--bg-color-1', sched.color1);
                     item.style.setProperty('--bg-color-2', sched.color2);
-                    item.innerHTML = `${sched.start}~${sched.end}<button class="delete-weekly-btn" data-id="${sched.id}">&times;</button>`;
-                    item.querySelector('.delete-weekly-btn').addEventListener('click', (e) => {
-                        e.stopPropagation(); 
-                        showConfirm(`${sched.empName} 님의 근무를 삭제하시겠습니까?`, () => {
-                            pendingScheduleId = e.target.dataset.id;
-                            passwordTargetAction = 'delete-schedule';
-                            passwordModal.style.display = 'flex';
-                        });
-                    });
-                    
-                    let lastWeeklyItemClickTime = 0;
-                    item.addEventListener('click', (e) => {
-                        if (e.target.closest('.delete-weekly-btn')) return;
-                        const currentTime = new Date().getTime();
-                        const timeDiff = currentTime - lastWeeklyItemClickTime;
-                        if (timeDiff < 400 && timeDiff > 0) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            pendingScheduleId = sched.id;
-                            passwordTargetAction = 'edit-schedule';
-                            passwordModal.style.display = 'flex';
-                            lastWeeklyItemClickTime = 0;
-                        } else {
-                            lastWeeklyItemClickTime = currentTime;
-                        }
-                    });
-
-                    item.addEventListener('dblclick', () => {
-                        pendingScheduleId = sched.id;
-                        passwordTargetAction = 'edit-schedule';
-                        passwordModal.style.display = 'flex';
-                    });
+                    item.textContent = `${sched.start}~${sched.end}`;
+                    item.title = `${sched.empName} ${sched.start}~${sched.end} (눌러서 수정)`;
+                    item.addEventListener('click', () => openScheduleEditor(sched.id));
                     td.appendChild(item);
                 });
                 if(empDayScheds.length === 0) { td.style.color = 'var(--panel-border)'; td.textContent = '-'; }
@@ -2443,73 +2487,18 @@ document.addEventListener('DOMContentLoaded', () => {
             weeklyTbody.appendChild(tr);
         });
 
-        // Mobile 렌더링 (날짜별로 그룹화하여 세로 리스트 출력)
+        // Mobile 렌더링: 날짜별 묶음 + 한 줄 카드
         if (mobileList) {
             weekDates.forEach(date => {
                 const dStr = formatDateString(date);
                 const dayScheds = weeklySchedules.filter(s => s.date === dStr).sort((a,b) => a.start.localeCompare(b.start));
-                
                 const isToday = dStr === todayStr;
-                
-                let titleColor = isToday ? 'var(--primary)' : 'white';
-                if (!isToday && (date.getDay() === 0 || isPublicHoliday(dStr))) titleColor = '#ef4444';
-                else if (!isToday && date.getDay() === 6) titleColor = '#3b82f6';
-
-                const dayHeader = document.createElement('div');
-                dayHeader.style.marginTop = '1.5rem';
-                dayHeader.style.marginBottom = '0.8rem';
-                dayHeader.style.display = 'flex';
-                dayHeader.style.alignItems = 'center';
-                dayHeader.style.gap = '0.5rem';
-                
-                dayHeader.innerHTML = `
-                    <h4 style="color: ${titleColor}; margin: 0; font-size: 1.1rem; font-weight: 600;">📅 ${dStr} (${getDayName(date)})</h4>
-                    ${isToday ? '<span style="background: var(--primary); color: white; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold;">오늘</span>' : ''}
-                `;
-                mobileList.appendChild(dayHeader);
-
-                if (dayScheds.length === 0) {
-                    const empty = document.createElement('div');
-                    empty.className = 'empty-state';
-                    empty.style.position = 'static';
-                    empty.style.padding = '1rem';
-                    empty.style.background = 'rgba(0,0,0,0.2)';
-                    empty.innerHTML = '일정 없음';
-                    mobileList.appendChild(empty);
-                } else {
-                    const cardsContainer = document.createElement('div');
-                    cardsContainer.style.display = 'flex';
-                    cardsContainer.style.flexDirection = 'column';
-                    cardsContainer.style.gap = '0.8rem';
-
-                    dayScheds.forEach(sched => {
-                        const card = document.createElement('div');
-                        card.className = 'mobile-schedule-card';
-                        card.style.setProperty('--item-color', sched.color1);
-                        
-                        const sH = parseInt(sched.start.split(':')[0]);
-                        const sM = parseInt(sched.start.split(':')[1]);
-                        let eH = parseInt(sched.end.split(':')[0]);
-                        const eM = parseInt(sched.end.split(':')[1]);
-                        if (eH < sH || (eH === sH && eM < sM)) eH += 24;
-                        const diff = (eH - sH) + (eM - sM)/60;
-                        
-                        card.innerHTML = `
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                ${getAvatarHtml(sched.empName, sched.color1, sched.color2)}
-                                <div>
-                                    <div class="emp-name">${sched.empName}</div>
-                                    <div class="duration">${diff}시간 근무</div>
-                                </div>
-                            </div>
-                            <div style="text-align: right;">
-                                <div class="time-range" style="font-size: 1.1rem; font-weight: bold; color: white;">${sched.start} ~ ${sched.end}</div>
-                            </div>
-                        `;
-                        cardsContainer.appendChild(card);
-                    });
-                    mobileList.appendChild(cardsContainer);
-                }
+                const isRed = date.getDay() === 0 || isPublicHoliday(dStr);
+                const sec = document.createElement('section');
+                sec.className = 'sched-day' + (isToday ? ' is-today' : '');
+                sec.innerHTML = `<h3 class="sched-day-title${isRed ? ' is-sun' : (date.getDay() === 6 ? ' is-sat' : '')}">${formatDateLabel(date)}${isToday ? ' <span class="sched-today-pill">오늘</span>' : ''}<span class="sched-day-count">${dayScheds.length ? dayScheds.length + '명' : '근무 없음'}</span></h3>`;
+                dayScheds.forEach(sc => sec.appendChild(createScheduleRow(sc)));
+                mobileList.appendChild(sec);
             });
         }
     }
@@ -2548,57 +2537,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 item.className = 'monthly-schedule-item';
                 item.style.setProperty('--bg-color-1', sched.color1);
                 item.style.setProperty('--bg-color-2', sched.color2);
-                item.title = `${sched.empName} ${sched.start}~${sched.end}`;
+                item.title = `${sched.empName} ${sched.start}~${sched.end} (눌러서 수정)`;
                 item.innerHTML = `
                     <div style="display:flex; align-items:center; gap:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%; pointer-events:none;">
                         ${getAvatarHtml(sched.empName, sched.color1, sched.color2).replace('24px', '18px').replace('24px', '18px').replace('0.75rem', '0.6rem')}
                         <div style="display:flex; flex-direction:column; overflow:hidden;">
-                            <span style="font-weight:600; font-size:0.75rem; line-height:1; margin-bottom:1px;">${sched.empName}</span>
-                            <span style="font-size:0.65rem; color:rgba(255,255,255,0.7); line-height:1;">${sched.start}</span>
+                            <span style="font-weight:600; font-size:0.75rem; line-height:1; margin-bottom:1px;">${escHtml(sched.empName)}</span>
+                            <span style="font-size:0.65rem; color:rgba(255,255,255,0.7); line-height:1;">${escHtml(sched.start)}</span>
                         </div>
                     </div>
-                    <button class="delete-monthly-btn" data-id="${sched.id}">&times;</button>
                 `;
-                item.querySelector('.delete-monthly-btn').addEventListener('click', (e) => {
-                    e.stopPropagation(); 
-                    showConfirm(`${sched.empName} 님의 근무를 삭제하시겠습니까?`, () => {
-                        pendingScheduleId = e.target.dataset.id;
-                        passwordTargetAction = 'delete-schedule';
-                        passwordModal.style.display = 'flex';
-                    });
-                });
-                
-                // Handle double click to edit (with manual double-tap for mobile robustness)
-                let lastClickTime = 0;
                 item.addEventListener('click', (e) => {
-                    // Ignore if clicked on the delete button
-                    if (e.target.closest('.delete-monthly-btn')) return;
-                    
-                    const currentTime = new Date().getTime();
-                    const timeDiff = currentTime - lastClickTime;
-                    
-                    if (timeDiff < 400 && timeDiff > 0) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        pendingScheduleId = sched.id;
-                        passwordTargetAction = 'edit-schedule';
-                        passwordModal.style.display = 'flex';
-                        lastClickTime = 0;
-                    } else {
-                        lastClickTime = currentTime;
-                    }
-                });
-                item.addEventListener('dblclick', (e) => {
-                    e.preventDefault();
                     e.stopPropagation();
-                    pendingScheduleId = sched.id;
-                    passwordTargetAction = 'edit-schedule';
-                    passwordModal.style.display = 'flex';
+                    openScheduleEditor(sched.id);
                 });
 
-                // On mobile, just let the tap pass through to the cell
                 cell.appendChild(item);
             });
+            // 모바일: 칸에는 직원 색 점만 (최대 4개 + 나머지 수)
+            if (dayScheds.length) {
+                const dots = document.createElement('div');
+                dots.className = 'monthly-dots';
+                dots.innerHTML = dayScheds.slice(0, 4).map(sc => `<i style="background:${sc.color1}"></i>`).join('')
+                    + (dayScheds.length > 4 ? `<b>+${dayScheds.length - 4}</b>` : '');
+                cell.appendChild(dots);
+            }
             
             // Mobile detail view on click and double tap for daily view
             let lastCellClickTime = 0;
@@ -2646,54 +2609,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const detailContainer = document.getElementById('mobile-monthly-detail');
         const detailTitle = document.getElementById('mobile-monthly-detail-title');
         const detailList = document.getElementById('mobile-monthly-detail-list');
-        
         detailContainer.style.display = 'block';
-        const [y, m, d] = dateStr.split('-');
-        detailTitle.textContent = `${parseInt(m)}월 ${parseInt(d)}일 일정`;
+        const [y, m, d] = dateStr.split('-').map(Number);
+        detailTitle.innerHTML = `${formatDateLabel(new Date(y, m - 1, d))}<span class="sched-day-count">${dayScheds.length ? dayScheds.length + '명' : ''}</span>`;
         detailList.innerHTML = '';
-        
         if (dayScheds.length === 0) {
-            detailList.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 1rem 0;">일정이 없습니다.</div>';
+            detailList.innerHTML = '<div class="sched-empty">이 날은 등록된 근무가 없어요.</div>';
             return;
         }
-        
-        dayScheds.forEach(sched => {
-            const card = document.createElement('div');
-            card.className = 'mobile-schedule-card';
-            card.style.setProperty('--item-color', sched.color1);
-            
-            const sH = parseInt(sched.start.split(':')[0]);
-            const sM = parseInt(sched.start.split(':')[1]);
-            let eH = parseInt(sched.end.split(':')[0]);
-            const eM = parseInt(sched.end.split(':')[1]);
-            if (eH < sH || (eH === sH && eM < sM)) eH += 24;
-            const diff = (eH - sH) + (eM - sM)/60;
-            
-            card.innerHTML = `
-                <div style="display:flex; align-items:center; gap:8px;">
-                    ${getAvatarHtml(sched.empName, sched.color1, sched.color2)}
-                    <div>
-                        <div class="emp-name">${sched.empName}</div>
-                        <div class="duration">${diff}시간 근무</div>
-                    </div>
-                </div>
-                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
-                    <div class="time-range" style="font-size: 1.1rem; font-weight: bold; color: white;">${sched.start} ~ ${sched.end}</div>
-                    <button class="btn outline-danger btn-sm mobile-sched-delete-btn" data-id="${sched.id}" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">삭제</button>
-                </div>
-            `;
-            
-            card.querySelector('.mobile-sched-delete-btn').addEventListener('click', (e) => {
-                e.stopPropagation(); 
-                showConfirm(`${sched.empName} 님의 근무를 삭제하시겠습니까?`, () => {
-                    pendingScheduleId = e.target.dataset.id;
-                    passwordTargetAction = 'delete-schedule';
-                    passwordModal.style.display = 'flex';
-                });
-            });
-            
-            detailList.appendChild(card);
-        });
+        dayScheds.forEach(sc => detailList.appendChild(createScheduleRow(sc)));
     }
 
     function renderAdminCalendar(baseDate) {

@@ -2164,3 +2164,177 @@ input:focus, select:focus {
 }
 .inv-hint b { color: var(--text-main); font-weight: 600; }
 div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
+
+/* ===== 스케줄 탭 (2026-12 개선) ===== */
+.lane-label {
+    left: -100px;
+    width: 92px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.3rem 0.4rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.lane-label span { overflow: hidden; text-overflow: ellipsis; }
+.time-header, .timeline-grid { margin-left: 104px; min-width: 960px; }
+.time-slot { min-width: 64px; }
+.schedule-block { cursor: pointer; }
+.weekly-schedule-item, .monthly-schedule-item { cursor: pointer; }
+.timeline-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(236, 72, 153, 0.6);
+    pointer-events: none;
+    z-index: 6;
+}
+.timeline-now::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+.monthly-dots { display: none; }
+
+/* 한 줄 근무 카드 (모바일 목록 공통) */
+.sched-row {
+    display: grid;
+    grid-template-columns: 24px 1fr auto auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 14px 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-left: 3px solid var(--item-color);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-main);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.sched-row:active { background: rgba(255, 255, 255, 0.08); }
+.sched-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sched-row-name { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched-row-time { font-family: 'Inter', var(--font-sans); font-weight: 700; font-size: 1.02rem; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.sched-row-dur { font-size: 0.78rem; color: var(--text-muted); min-width: 4.6em; text-align: right; }
+.sched-row.is-now { background: rgba(236, 72, 153, 0.08); border-color: rgba(236, 72, 153, 0.25); border-left-color: var(--item-color); }
+.sched-row.is-done { opacity: 0.5; }
+.sched-empty {
+    padding: 1.25rem 1rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-muted);
+    text-align: center;
+    font-size: 0.9rem;
+}
+
+/* 모바일 일간: 근무 막대 */
+.shift-strip {
+    padding: 12px 14px 10px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.shift-axis { position: relative; height: 16px; margin-left: 52px; }
+.shift-tick {
+    position: absolute;
+    transform: translateX(-50%);
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    font-family: 'Inter', var(--font-sans);
+    font-variant-numeric: tabular-nums;
+}
+.shift-tick:first-child { transform: none; }
+.shift-tick:last-child { transform: translateX(-100%); }
+.shift-body { position: relative; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.shift-lane { display: grid; grid-template-columns: 52px 1fr; align-items: center; height: 14px; }
+.shift-lane-name { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+.shift-track {
+    position: relative;
+    height: 100%;
+    background-image: linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    background-size: calc(100% / 5) 100%;
+}
+.shift-bar {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+}
+.shift-overlay { position: absolute; top: 0; bottom: 0; left: 52px; right: 0; pointer-events: none; }
+.shift-now {
+    position: absolute;
+    top: -2px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(236, 72, 153, 0.7);
+}
+.shift-now::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+/* 묶음 / 날짜 머리글 */
+.sched-group, .sched-day, .sched-day-list { display: flex; flex-direction: column; gap: 8px; }
+.sched-group-title, .sched-day-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 10px 2px 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+.sched-group-title span, .sched-day-count { font-size: 0.78rem; font-weight: 500; color: var(--text-muted); }
+.sched-day-count { margin-left: auto; }
+.sched-group--now .sched-group-title { color: #f9a8d4; }
+.sched-day-title.is-sun { color: #f87171; }
+.sched-day-title.is-sat { color: #60a5fa; }
+.sched-day.is-today .sched-day-title { color: #a5b4fc; }
+.sched-today-pill {
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .mobile-daily-list { gap: 10px; padding: 0.5rem 0.25rem; }
+    .mobile-weekly-list { gap: 4px !important; padding: 0 0.25rem 0.5rem !important; }
+    .sched-day + .sched-day { margin-top: 6px; }
+
+    /* 월간: 칸에는 날짜 + 색 점, 선택한 날 목록은 바로 아래 */
+    #view-container-monthly .monthly-calendar { height: auto; }
+    #monthly-grid { grid-auto-rows: minmax(46px, auto) !important; flex: none; }
+    #monthly-grid .monthly-day { min-height: 46px; padding: 4px 0; gap: 4px; align-items: center; cursor: pointer; }
+    #monthly-grid .monthly-schedule-item { display: none !important; }
+    #monthly-grid .monthly-dots { display: flex; gap: 3px; align-items: center; justify-content: center; flex-wrap: wrap; min-height: 6px; }
+    #monthly-grid .monthly-dots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
+    #monthly-grid .monthly-dots b { font-size: 0.58rem; font-weight: 600; color: var(--text-muted); line-height: 1; }
+    #monthly-grid .monthly-day.selected-day { background: rgba(99, 102, 241, 0.18); box-shadow: inset 0 0 0 1px rgba(165, 180, 252, 0.6); }
+    .mobile-monthly-detail { min-height: 0; border-top: 0; padding: 0 0.25rem; }
+    .mobile-monthly-detail .sched-day-title { margin-top: 4px; }
+}

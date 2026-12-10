@@ -2548,20 +2548,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 `;
                 item.addEventListener('click', (e) => {
+                    if (window.innerWidth <= 768) return; // 모바일: 칸 선택으로 넘김 (아래 목록에서 수정)
                     e.stopPropagation();
                     openScheduleEditor(sched.id);
                 });
 
                 cell.appendChild(item);
             });
-            // 모바일: 칸에는 직원 색 점만 (최대 4개 + 나머지 수)
-            if (dayScheds.length) {
-                const dots = document.createElement('div');
-                dots.className = 'monthly-dots';
-                dots.innerHTML = dayScheds.slice(0, 4).map(sc => `<i style="background:${sc.color1}"></i>`).join('')
-                    + (dayScheds.length > 4 ? `<b>+${dayScheds.length - 4}</b>` : '');
-                cell.appendChild(dots);
-            }
             
             // Mobile detail view on click and double tap for daily view
             let lastCellClickTime = 0;

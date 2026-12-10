@@ -2203,7 +2203,6 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     border-radius: 50%;
     background: var(--accent);
 }
-.monthly-dots { display: none; }
 
 /* 한 줄 근무 카드 (모바일 목록 공통) */
 .sched-row {
@@ -2326,14 +2325,8 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     .mobile-weekly-list { gap: 4px !important; padding: 0 0.25rem 0.5rem !important; }
     .sched-day + .sched-day { margin-top: 6px; }
 
-    /* 월간: 칸에는 날짜 + 색 점, 선택한 날 목록은 바로 아래 */
-    #view-container-monthly .monthly-calendar { height: auto; }
-    #monthly-grid { grid-auto-rows: minmax(46px, auto) !important; flex: none; }
-    #monthly-grid .monthly-day { min-height: 46px; padding: 4px 0; gap: 4px; align-items: center; cursor: pointer; }
-    #monthly-grid .monthly-schedule-item { display: none !important; }
-    #monthly-grid .monthly-dots { display: flex; gap: 3px; align-items: center; justify-content: center; flex-wrap: wrap; min-height: 6px; }
-    #monthly-grid .monthly-dots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
-    #monthly-grid .monthly-dots b { font-size: 0.58rem; font-weight: 600; color: var(--text-muted); line-height: 1; }
+    /* 월간: 기존 이름 칩 유지, 칸을 누르면 그날 목록이 아래에 */
+    #monthly-grid .monthly-day { cursor: pointer; }
     #monthly-grid .monthly-day.selected-day { background: rgba(99, 102, 241, 0.18); box-shadow: inset 0 0 0 1px rgba(165, 180, 252, 0.6); }
     .mobile-monthly-detail { min-height: 0; border-top: 0; padding: 0 0.25rem; }
     .mobile-monthly-detail .sched-day-title { margin-top: 4px; }

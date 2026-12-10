@@ -26,14 +26,15 @@ const DAY = 86400000;
 async function seed(page) {
     await page.evaluate((DAY) => {
         const F = window.__fake; const now = Date.now();
+        const ymd = (off) => { const d = new Date(now + off * DAY); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
         F.seed('settings', 'admin', { password: '1234' });
         F.seed('employees', 'e1', { name: '김민지', pin: '0000' });
         F.seed('employees', 'e2', { name: '박준호', pin: '0000' });
         F.seed('settings', 'inventoryCategories', { list: ['야채', '소스', '고기', '용기'] });
         F.seed('settings', 'inventoryConfig', { checksPerDay: 2, locations: ['냉장고', '냉동고', '창고'] });
         const items = [
-            ['onion', { name: '양파', category: '야채', location: '냉장고', quantity: 6, threshold: 5, unit: '개', trackMode: 'fresh', receivedAt: new F.Ts(now - DAY) }],
-            ['salmon', { name: '손질 연어', category: '고기', location: '냉장고', quantity: 2, threshold: 2, unit: '팩', trackMode: 'fresh', openedAt: new F.Ts(now - 2 * DAY), shelfLifeDays: 3 }],
+            ['onion', { name: '양파', category: '야채', location: '냉장고', quantity: 6, threshold: 5, unit: '개', trackMode: 'fresh', receivedAt: new F.Ts(now - DAY), expiryDate: ymd(1) }],
+            ['salmon', { name: '손질 연어', category: '고기', location: '냉장고', quantity: 2, threshold: 2, unit: '팩', trackMode: 'fresh', openedAt: new F.Ts(now - 2 * DAY), shelfLifeDays: 3, expiryDate: ymd(3) }],
             ['garlic', { name: '다진마늘', category: '야채', location: '냉장고', quantity: 4, threshold: 3, unit: '통' }],
             ['chicken', { name: '닭가슴살', category: '고기', location: '냉동고', quantity: 12, threshold: 10, unit: '팩', purchaseSite: '영칼', purchaseUrl: 'https://example.com/youngkcal' }],
             ['stock', { name: '치킨스톡', category: '소스', location: '창고', quantity: 3, threshold: 2, purchaseSite: '영칼' }],
@@ -88,6 +89,11 @@ async function openInventory(page) {
     // 그룹 순서: 위치 순서 > 분류 > 기타
     const heads = await page.locator('#inv-pane-check .inv-group-head > span:first-child').allInnerTexts();
     assert.deepStrictEqual(heads, ['냉장고', '냉동고', '창고', '소스', '용기']);
+    // 유통기한 임박 강조
+    assert.ok(await page.locator('.inv-row[data-id="onion"]').evaluate(e => e.classList.contains('is-expiring')));
+    assert.ok((await page.locator('.inv-row[data-id="onion"] .inv-exp.danger').innerText()) === '유통기한 D-1');
+    assert.ok(await page.locator('.inv-row[data-id="salmon"]').evaluate(e => e.classList.contains('is-expiry-warn')));
+    assert.ok((await page.locator('.inv-exp-alert').innerText()).includes('1개'));
     await page.screenshot({ path: path.join(OUT, '1-check-mobile.png') });
 
     // 점검자 선택 + 세기
@@ -156,6 +162,7 @@ async function openInventory(page) {
     await page.waitForSelector('#inv-pane-order .inv-order-row');
     const orderHeads = await page.locator('#inv-pane-order .inv-group-head > span:first-child').allInnerTexts();
     assert.deepStrictEqual(orderHeads, ['영칼', '구매처 미지정', '주문함, 입고 대기']);
+    assert.strictEqual(await page.locator('.inv-howto li').count(), 3);
     await page.screenshot({ path: path.join(OUT, '4-order-mobile.png') });
 
     await page.locator('#inv-pane-order .inv-order-row[data-id="chicken"] [data-act="ordered"]').click();
@@ -195,11 +202,30 @@ async function openInventory(page) {
     await page.fill('#inv-edit-form [name="name"]', '대파');
     await page.selectOption('#inv-edit-form [name="location"]', '냉장고');
     await page.fill('#inv-edit-form [name="threshold"]', '3');
+    assert.ok(!(await page.locator('#inv-edit-form [name="expiryDate"]').isVisible()));
     await page.locator('#inv-edit-form .inv-seg label:has-text("신선 관리")').click();
+    assert.ok(await page.locator('#inv-edit-form [name="expiryDate"]').isVisible());
+    await page.fill('#inv-edit-form [name="expiryDate"]', '2030-01-02');
+    await page.waitForTimeout(3500); // 토스트가 사라진 뒤 캡처
+    await page.locator('#inv-edit-form .inv-seg').first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, '9-edit-fresh-mobile.png') });
     await page.locator('#inv-edit-form button[type="submit"]').click();
     await page.waitForTimeout(150);
     const added = Object.values(await store(page, 'inventory')).find(i => i.name === '대파');
-    assert.ok(added && added.trackMode === 'fresh' && added.location === '냉장고' && added.threshold === 3 && added.orderState === 'none');
+    assert.ok(added && added.trackMode === 'fresh' && added.location === '냉장고' && added.threshold === 3 && added.orderState === 'none' && added.expiryDate === '2030-01-02');
+
+    // 신선 품목 입고 시 유통기한 갱신
+    await page.locator('.inv-manage-row[data-id="onion"]').click();
+    await page.waitForSelector('#inv-edit-form');
+    await page.locator('#inv-edit-form [data-act="receive"]').click();
+    await page.waitForSelector('#inv-recv-exp');
+    await page.fill('#inv-recv-qty', '3');
+    await page.fill('#inv-recv-exp', '2030-02-03');
+    await page.click('#inv-recv-save');
+    await page.waitForTimeout(150);
+    const on = await store(page, 'inventory', 'onion');
+    assert.strictEqual(on.expiryDate, '2030-02-03');
+    assert.strictEqual(on.quantity, 7);
 
     // ---------- PC ----------
     const desk = await newPage({ width: 1280, height: 860 }, 1);

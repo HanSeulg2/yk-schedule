@@ -376,6 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 resetPayload.openedDate = '';
                 resetPayload.actionDate = '';
                 resetPayload.receivedAt = null;
+                resetPayload.expiryDate = '';
                 resetPayload.openedAt = null;
                 resetPayload.orderState = 'none';
                 // resetPayload.memo = ''; // Keep inventory memo separate, don't clear it

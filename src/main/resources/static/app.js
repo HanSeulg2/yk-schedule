@@ -3332,7 +3332,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 div.className = 'payslip-daily-item';
                 div.innerHTML = `
                     <div class="payslip-daily-left">
-                        <div class="payslip-date-badge" style="background: rgba(243, 198, 81,0.1);">
+                        <div class="payslip-date-badge" style="background: color-mix(in srgb, var(--hl) 10%, transparent);">
                             <span class="day" style="color:#f3c651; font-size: 0.9rem;">${w.weekNo}주</span>
                         </div>
                         <div class="payslip-time-info">

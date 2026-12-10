@@ -1,29 +1,29 @@
 /* ── 디자인 토큰: 김(nori)·유자(yuzu)·연어(salmon) ──
    포케 매장의 재료에서 가져온 색. 바탕은 짙은 김 초록, "지금·오늘·주요 버튼"은 유자색 하나로만 표시한다. */
 :root {
-    --nori: #0f1f1c;          /* 바탕 */
-    --kelp: #162b27;          /* 패널 */
-    --kelp-2: #1d3731;        /* 패널 위 한 단계 */
+    --surface-0: #0f1f1c;          /* 바탕 */
+    --surface-1: #162b27;          /* 패널 */
+    --surface-2: #1d3731;        /* 패널 위 한 단계 */
     --line: #2b4741;          /* 구분선 */
-    --rice: #eef2ec;          /* 본문 글자 */
-    --sesame: #93aba3;        /* 보조 글자 */
-    --yuzu: #f3c651;          /* 지금·오늘·주요 버튼 */
-    --yuzu-soft: rgba(243, 198, 81, 0.14);
-    --salmon: #f2876a;        /* 금액 강조 */
-    --on-yuzu: #1a241c;
+    --ink: #eef2ec;          /* 본문 글자 */
+    --ink-muted: #93aba3;        /* 보조 글자 */
+    --hl: #f3c651;          /* 지금·오늘·주요 버튼 */
+    --hl-soft: color-mix(in srgb, var(--hl) 14%, transparent);
+    --money: #f2876a;        /* 금액 강조 */
+    --on-hl: #1a241c;
 
-    --bg-color: var(--nori);
-    --panel-bg: var(--kelp);
+    --bg-color: var(--surface-0);
+    --panel-bg: var(--surface-1);
     --panel-border: var(--line);
-    --text-main: var(--rice);
-    --text-muted: var(--sesame);
-    --primary: var(--yuzu);
-    --primary-hover: #f7d26e;
-    --accent: var(--salmon);
+    --text-main: var(--ink);
+    --text-muted: var(--ink-muted);
+    --primary: var(--hl);
+    --primary-hover: color-mix(in srgb, var(--hl) 85%, white);
+    --accent: var(--money);
     --accent-hover: #f59a80;
     --danger: #ec6a5e;
     --success: #5fc39b;
-    --grid-line: rgba(238, 242, 236, 0.06);
+    --grid-line: rgba(255, 255, 255, 0.06);
 
     --radius-lg: 14px;   /* 화면 단위 패널 */
     --radius-md: 10px;   /* 카드·입력 */
@@ -57,7 +57,7 @@ body {
 .ambient-bg { display: none; }
 
 :focus-visible {
-    outline: 2px solid var(--yuzu);
+    outline: 2px solid var(--hl);
     outline-offset: 2px;
 }
 
@@ -92,29 +92,21 @@ header h1 {
     font-size: 1.35rem;
     font-weight: 700;
     letter-spacing: -0.02em;
-    color: var(--rice);
+    color: var(--ink);
     display: flex;
     align-items: center;
     gap: 0.6rem;
 }
-header h1::before {
-    content: '';
-    width: 0.8rem;
-    height: 0.8rem;
-    border-radius: 50%;
-    background: var(--yuzu);
-    box-shadow: 0 0 0 4px var(--yuzu-soft);
-}
+
 
 .subtitle {
     color: var(--text-muted);
     font-size: 0.85rem;
-    margin-left: 1.4rem;
 }
 
 .header-date {
     font-weight: 600;
-    color: var(--rice);
+    color: var(--ink);
     padding: 0.45rem 0.9rem;
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -167,7 +159,7 @@ input[type="text"], input[type="password"], input[type="email"], input[type="dat
     min-width: 10px;
     max-width: 100%;
     padding: 0.6rem 0.8rem;
-    background-color: var(--nori);
+    background-color: var(--surface-0);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     color: var(--text-main);
@@ -202,14 +194,14 @@ select {
 }
 
 select option {
-    background-color: #162b27; /* Solid dark background for dropdown items */
+    background-color: var(--surface-1); /* Solid dark background for dropdown items */
     color: white;
 }
 
 input:focus, select:focus, textarea:focus {
     outline: none;
-    border-color: var(--yuzu);
-    box-shadow: 0 0 0 3px var(--yuzu-soft);
+    border-color: var(--hl);
+    box-shadow: 0 0 0 3px var(--hl-soft);
 }
 ::placeholder { color: rgba(147, 171, 163, 0.7); }
 
@@ -225,7 +217,7 @@ input:focus, select:focus, textarea:focus {
     font-weight: 600;
     font-size: 0.95rem;
     color: var(--text-main);
-    background: var(--kelp-2);
+    background: var(--surface-2);
     gap: 0.4rem;
     font-family: var(--font-sans);
     cursor: pointer;
@@ -240,8 +232,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .btn.primary, .btn.accent {
-    background: var(--yuzu);
-    color: var(--on-yuzu);
+    background: var(--hl);
+    color: var(--on-hl);
 }
 
 .btn.primary:hover, .btn.accent:hover {
@@ -253,7 +245,7 @@ input:focus, select:focus, textarea:focus {
     border: 1px solid var(--line);
     color: var(--text-main);
 }
-.btn.outline-light:hover { background: var(--kelp-2); }
+.btn.outline-light:hover { background: var(--surface-2); }
 
 .btn.outline-danger {
     background: transparent;
@@ -272,7 +264,7 @@ input:focus, select:focus, textarea:focus {
 }
 
 .btn.outline-primary:hover {
-    background: rgba(243, 198, 81, 0.1);
+    background: color-mix(in srgb, var(--hl) 10%, transparent);
 }
 
 .btn-sm {
@@ -446,7 +438,7 @@ input:focus, select:focus, textarea:focus {
     width: 65px;
     text-align: center;
     z-index: 5;
-    background: rgba(15, 31, 28, 0.8);
+    background: color-mix(in srgb, var(--surface-0) 80%, transparent);
     padding: 0.3rem 0;
     border-radius: 6px;
     font-size: 0.85rem;
@@ -462,7 +454,7 @@ input:focus, select:focus, textarea:focus {
     top: 50%;
     transform: translateY(-50%);
     height: 44px;
-    background: linear-gradient(135deg, var(--bg-color-1), var(--bg-color-2));
+    background: color-mix(in srgb, var(--bg-color-1) 24%, var(--surface-1));
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -472,11 +464,12 @@ input:focus, select:focus, textarea:focus {
     text-overflow: ellipsis;
     font-size: 0.9rem;
     font-weight: 600;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color 0.15s;
     user-select: none;
-    border: 1px solid rgba(255,255,255,0.2);
+    color: var(--ink);
+    border: 0;
+    border-left: 3px solid var(--bg-color-1);
     animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
@@ -550,9 +543,7 @@ input:focus, select:focus, textarea:focus {
 }
 
 .weekly-table th {
-    background: rgba(0,0,0,0.8);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: var(--surface-1);
     font-weight: 600;
     color: var(--text-muted);
     position: sticky;
@@ -566,15 +557,13 @@ input:focus, select:focus, textarea:focus {
 }
 
 .weekly-table th.today-header {
-    background: var(--yuzu-soft);
-    color: var(--yuzu);
-    border-bottom: 2px solid var(--yuzu);
+    background: color-mix(in srgb, var(--hl) 14%, var(--surface-1));
+    color: var(--hl);
+    border-bottom: 2px solid var(--hl);
 }
 
 .weekly-table td.emp-name-col {
-    background: rgba(15, 31, 28, 0.95);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: var(--surface-1);
     font-weight: 600;
     width: 120px;
     vertical-align: middle;
@@ -584,13 +573,14 @@ input:focus, select:focus, textarea:focus {
 }
 
 .weekly-schedule-item {
-    background: linear-gradient(135deg, var(--bg-color-1), var(--bg-color-2));
+    background: color-mix(in srgb, var(--bg-color-1) 24%, var(--surface-1));
+    border-left: 3px solid var(--bg-color-1);
+    color: var(--ink);
     padding: 0.4rem 0.5rem;
     border-radius: 6px;
     font-size: 0.85rem;
-    font-weight: 500;
+    font-weight: 600;
     margin-bottom: 0.5rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
     position: relative;
     cursor: default;
 }
@@ -725,11 +715,11 @@ input:focus, select:focus, textarea:focus {
     color: var(--text-muted);
     font-weight: 500;
 }
-.view-toggles .btn:hover { color: var(--rice); background: var(--kelp-2); }
+.view-toggles .btn:hover { color: var(--ink); background: var(--surface-2); }
 
 .view-toggles .btn.active {
-    background: var(--yuzu);
-    color: var(--on-yuzu);
+    background: var(--hl);
+    color: var(--on-hl);
     font-weight: 700;
 }
 /* 스케줄 보기(일간·주간·월간)와 다른 메뉴 사이 구분 */
@@ -783,8 +773,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .radio-label input[type="radio"]:checked + span {
-    background: var(--yuzu);
-    color: var(--on-yuzu);
+    background: var(--hl);
+    color: var(--on-hl);
 }
 
 .weekday-selector {
@@ -814,9 +804,9 @@ input:focus, select:focus, textarea:focus {
 }
 
 .weekday-selector input[type="checkbox"]:checked + span {
-    background: var(--yuzu);
-    border-color: var(--yuzu);
-    color: var(--on-yuzu);
+    background: var(--hl);
+    border-color: var(--hl);
+    color: var(--on-hl);
 }
 
 /* Monthly Calendar View */
@@ -871,8 +861,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .monthly-day.today {
-    background: var(--yuzu-soft);
-    box-shadow: inset 0 0 0 1px rgba(243, 198, 81, 0.55);
+    background: var(--hl-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hl) 55%, transparent);
 }
 
 .monthly-day.selected-day {
@@ -902,9 +892,9 @@ input:focus, select:focus, textarea:focus {
 }
 
 .monthly-day.today .monthly-day-number {
-    color: var(--on-yuzu);
+    color: var(--on-hl);
     font-weight: 700;
-    background: var(--yuzu);
+    background: var(--hl);
     width: 26px;
     height: 26px;
     display: flex;
@@ -912,11 +902,11 @@ input:focus, select:focus, textarea:focus {
     justify-content: center;
     border-radius: 50%;
     font-weight: 700;
-    box-shadow: 0 2px 8px rgba(243, 198, 81, 0.5);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--hl) 50%, transparent);
 }
 
 .monthly-schedule-item {
-    background: rgba(0,0,0,0.3);
+    background: var(--surface-2);
     padding: 0.3rem 0.4rem;
     border-radius: 4px;
     font-size: 0.75rem;
@@ -959,14 +949,14 @@ input:focus, select:focus, textarea:focus {
 .modal-overlay {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(6, 16, 14, 0.72);
+    background: color-mix(in srgb, var(--surface-0) 72%, black);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 1000;
 }
 .modal-content {
-    background: var(--kelp);
+    background: var(--surface-1);
     padding: 1.75rem;
     border-radius: 18px;
     width: 350px;
@@ -977,9 +967,9 @@ input:focus, select:focus, textarea:focus {
 .modal-content input {
     width: 100%;
     margin-bottom: 1rem;
-    background: var(--nori);
+    background: var(--surface-0);
     border: 1px solid var(--line);
-    color: var(--rice);
+    color: var(--ink);
     border-radius: var(--radius-md);
 }
 
@@ -1362,7 +1352,7 @@ input:focus, select:focus, textarea:focus {
         left: 0;
         width: 100%;
         height: calc(64px + env(safe-area-inset-bottom, 0px));
-        background: var(--kelp);
+        background: var(--surface-1);
         border-top: 1px solid var(--line);
         justify-content: space-around;
         align-items: stretch;
@@ -1383,7 +1373,7 @@ input:focus, select:focus, textarea:focus {
         -webkit-tap-highlight-color: transparent;
     }
     .mobile-bottom-nav .nav-item.active {
-        color: var(--yuzu);
+        color: var(--hl);
     }
     .mobile-bottom-nav .nav-item.active::before {
         content: '';
@@ -1393,7 +1383,7 @@ input:focus, select:focus, textarea:focus {
         right: 30%;
         height: 3px;
         border-radius: 0 0 3px 3px;
-        background: var(--yuzu);
+        background: var(--hl);
     }
     .mobile-bottom-nav .nav-item .nav-icon {
         width: 24px;
@@ -1412,7 +1402,7 @@ input:focus, select:focus, textarea:focus {
         position: static;
         width: 100%;
         height: auto;
-        background: var(--nori);
+        background: var(--surface-0);
         border: 1px solid var(--line);
         flex-direction: row;
         padding: 4px;
@@ -1441,8 +1431,8 @@ input:focus, select:focus, textarea:focus {
     }
     
     .view-toggles .btn.active {
-        background: var(--yuzu);
-        color: var(--on-yuzu);
+        background: var(--hl);
+        color: var(--on-hl);
         font-weight: 700;
     }
 
@@ -1622,7 +1612,9 @@ input:focus, select:focus, textarea:focus {
         font-size: 0.65rem;
         box-shadow: none;
         flex-shrink: 0;
-        background: linear-gradient(135deg, var(--bg-color-1), var(--bg-color-2)) !important;
+        background: color-mix(in srgb, var(--bg-color-1) 24%, var(--surface-1)) !important;
+        border-left: 2px solid var(--bg-color-1);
+        box-shadow: none !important;
         overflow: hidden;
     }
     .monthly-schedule-item > * {
@@ -1804,7 +1796,7 @@ input:focus, select:focus, textarea:focus {
     max-width: 400px;
 }
 .toast-message {
-    background: rgba(22, 43, 39, 0.95);
+    background: color-mix(in srgb, var(--surface-1) 95%, transparent);
     color: white;
     padding: 12px 24px;
     border-radius: 30px;
@@ -1826,7 +1818,7 @@ input:focus, select:focus, textarea:focus {
 /* ================= 재고관리 (점검 · 주문 · 품목 관리) ================= */
 #view-container-inventory { padding: 1.25rem 1.5rem 2rem; }
 .inv {
-    --inv-surface: rgba(15, 31, 28, 0.72);
+    --inv-surface: color-mix(in srgb, var(--surface-0) 72%, transparent);
     --inv-line: rgba(147, 171, 163, 0.14);
     --inv-amber: #f59e0b;
     --inv-green: #10b981;
@@ -1843,7 +1835,7 @@ input:focus, select:focus, textarea:focus {
     grid-template-columns: repeat(3, 1fr);
     gap: 4px;
     padding: 4px;
-    background: rgba(6, 16, 14, 0.55);
+    background: color-mix(in srgb, var(--surface-0) 55%, black);
     border: 1px solid var(--inv-line);
     border-radius: 12px;
     margin-bottom: 1rem;
@@ -1863,9 +1855,9 @@ input:focus, select:focus, textarea:focus {
     justify-content: center;
     gap: 6px;
 }
-.inv-tab.active { background: var(--yuzu); color: var(--on-yuzu); }
+.inv-tab.active { background: var(--hl); color: var(--on-hl); }
 .inv-tab:focus-visible, .inv button:focus-visible, .inv input:focus-visible, .inv select:focus-visible {
-    outline: 2px solid #f7d57a;
+    outline: 2px solid var(--hl);
     outline-offset: 2px;
 }
 .inv-tab-badge {
@@ -1895,7 +1887,7 @@ input:focus, select:focus, textarea:focus {
     padding: 0 0.75rem;
     border-radius: 8px;
     border: 1px solid var(--panel-border);
-    background: rgba(6, 16, 14, 0.6);
+    background: color-mix(in srgb, var(--surface-0) 60%, black);
     color: var(--text-main);
     font: inherit;
     font-size: 1rem;
@@ -1949,7 +1941,7 @@ input:focus, select:focus, textarea:focus {
 .inv-flag { font-weight: 700; }
 .inv-flag.short { display: none; color: var(--inv-amber); }
 .inv-row.is-short .inv-flag.short { display: inline; }
-.inv-flag.ordered { color: #f7d57a; }
+.inv-flag.ordered { color: var(--hl); }
 .inv-fresh.ok { color: var(--text-muted); }
 .inv-fresh.warn { color: var(--inv-amber); font-weight: 700; }
 .inv-fresh.danger { color: var(--danger); font-weight: 700; }
@@ -2078,7 +2070,7 @@ input:focus, select:focus, textarea:focus {
     text-align: left;
     cursor: pointer;
 }
-.inv-manage-row:hover { border-color: rgba(247, 213, 122, 0.45); }
+.inv-manage-row:hover { border-color: color-mix(in srgb, var(--hl) 45%, transparent); }
 .inv-manage-qty { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inv-check-log { display: flex; gap: 0.75rem; flex-wrap: wrap; padding: 0.35rem 0.25rem; font-size: 0.88rem; border-bottom: 1px solid var(--inv-line); }
 
@@ -2104,8 +2096,8 @@ input:focus, select:focus, textarea:focus {
     font-size: 0.95rem;
     cursor: pointer;
 }
-.inv-seg input:checked + span { background: var(--yuzu-soft); border-color: var(--yuzu); color: var(--rice); font-weight: 600; }
-.inv-seg input:focus-visible + span { outline: 2px solid #f7d57a; outline-offset: 2px; }
+.inv-seg input:checked + span { background: var(--hl-soft); border-color: var(--hl); color: var(--ink); font-weight: 600; }
+.inv-seg input:focus-visible + span { outline: 2px solid var(--hl); outline-offset: 2px; }
 .inv-item-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 0.25rem 0 0.75rem; }
 .inv-item-logs { font-size: 0.82rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 2px; }
 .inv-logs-title { font-weight: 600; color: var(--text-main); }
@@ -2145,7 +2137,7 @@ input:focus, select:focus, textarea:focus {
     min-height: 38px;
     padding: 0 12px;
     border-radius: 8px;
-    border: 1px solid rgba(247, 213, 122, 0.4);
+    border: 1px solid color-mix(in srgb, var(--hl) 40%, transparent);
     color: #c7d2fe;
     font-size: 0.85rem;
     font-weight: 600;
@@ -2182,8 +2174,8 @@ input:focus, select:focus, textarea:focus {
     margin: 0.5rem 0 0.25rem;
     padding: 0.7rem 0.9rem 0.7rem 2rem;
     border-radius: 10px;
-    background: rgba(243, 198, 81, 0.1);
-    border: 1px solid rgba(243, 198, 81, 0.25);
+    background: color-mix(in srgb, var(--hl) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--hl) 25%, transparent);
     color: var(--text-muted);
     font-size: 0.85rem;
     line-height: 1.6;
@@ -2214,8 +2206,8 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     bottom: 0;
     width: 2px;
     margin-left: -1px;
-    background: var(--yuzu);
-    box-shadow: 0 0 0 3px rgba(243, 198, 81, 0.18);
+    background: var(--hl);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--hl) 18%, transparent);
     pointer-events: none;
     z-index: 6;
 }
@@ -2227,7 +2219,7 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--yuzu);
+    background: var(--hl);
 }
 
 /* 한 줄 근무 카드 (모바일 목록 공통) */
@@ -2254,7 +2246,7 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
 .sched-row-name { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sched-row-time { font-family: 'Inter', var(--font-sans); font-weight: 700; font-size: 1.02rem; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .sched-row-dur { font-size: 0.78rem; color: var(--text-muted); min-width: 4.6em; text-align: right; }
-.sched-row.is-now { background: rgba(243, 198, 81, 0.08); border-color: rgba(243, 198, 81, 0.25); border-left-color: var(--item-color); }
+.sched-row.is-now { background: color-mix(in srgb, var(--hl) 8%, transparent); border-color: color-mix(in srgb, var(--hl) 25%, transparent); border-left-color: var(--item-color); }
 .sched-row.is-done { opacity: 0.5; }
 .sched-empty {
     padding: 1.25rem 1rem;
@@ -2306,7 +2298,7 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     bottom: -4px;
     width: 2px;
     margin-left: -1px;
-    background: var(--yuzu);
+    background: var(--hl);
 }
 .shift-now::before {
     content: '';
@@ -2316,7 +2308,7 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--yuzu);
+    background: var(--hl);
 }
 
 /* 묶음 / 날짜 머리글 */
@@ -2332,15 +2324,15 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
 }
 .sched-group-title span, .sched-day-count { font-size: 0.78rem; font-weight: 500; color: var(--text-muted); }
 .sched-day-count { margin-left: auto; }
-.sched-group--now .sched-group-title { color: #f7d57a; }
+.sched-group--now .sched-group-title { color: var(--hl); }
 .sched-day-title.is-sun { color: #f08a7e; }
 .sched-day-title.is-sat { color: #7fb2e6; }
-.sched-day.is-today .sched-day-title { color: #f7d57a; }
+.sched-day.is-today .sched-day-title { color: var(--hl); }
 .sched-today-pill {
     padding: 1px 8px;
     border-radius: 10px;
-    background: var(--yuzu);
-    color: var(--on-yuzu);
+    background: var(--hl);
+    color: var(--on-hl);
     font-size: 0.7rem;
     font-weight: 700;
 }
@@ -2352,7 +2344,7 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
 
     /* 월간: 기존 이름 칩 유지, 칸을 누르면 그날 목록이 아래에 */
     #monthly-grid .monthly-day { cursor: pointer; }
-    #monthly-grid .monthly-day.selected-day { background: rgba(243, 198, 81, 0.18); box-shadow: inset 0 0 0 1px rgba(247, 213, 122, 0.6); }
+    #monthly-grid .monthly-day.selected-day { background: color-mix(in srgb, var(--hl) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hl) 60%, transparent); }
     .mobile-monthly-detail { min-height: 0; border-top: 0; padding: 0 0.25rem; }
     .mobile-monthly-detail .sched-day-title { margin-top: 4px; }
 }
@@ -2364,14 +2356,14 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     font-size: 1.05rem;
     padding: 0.95rem 1rem;
     min-height: 56px;
-    background: var(--nori);
+    background: var(--surface-0);
 }
-.more-menu-icon { width: 22px; height: 22px; color: var(--yuzu); display: inline-flex; }
+.more-menu-icon { width: 22px; height: 22px; color: var(--hl); display: inline-flex; }
 .more-menu-icon svg { width: 22px; height: 22px; }
 
 /* 매장 매뉴얼 카드 */
 .manual-card {
-    background: var(--nori);
+    background: var(--surface-0);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     padding: 1.5rem;
@@ -2380,7 +2372,7 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
     margin: 0 0 1rem 0;
     padding-bottom: 0.6rem;
     font-size: 1.1rem;
-    color: var(--rice);
+    color: var(--ink);
     border-bottom: 1px solid var(--line);
 }
 .btn.text { background: transparent; min-width: 36px; min-height: 36px; }

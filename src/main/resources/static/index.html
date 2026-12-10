@@ -544,18 +544,18 @@
     <!-- 상세 급여 명세서 모달 -->
     <div id="payslip-modal" class="modal-overlay" style="display: none; z-index: 10001;">
         <!-- 새로운 명세서 카드 스타일 적용 -->
-        <div class="modal-content payslip-card" style="max-width: 480px; width: 90%; background: var(--kelp); padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px;">
+        <div class="modal-content payslip-card" style="max-width: 480px; width: 90%; background: var(--surface-1); padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px;">
             <!-- 상단 타이틀 바 -->
             <div style="background: rgba(0,0,0,0.2); padding: 1.2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.05);">
                 <h3 id="payslip-title" style="margin: 0; font-size: 1.1rem; color: white;">급여 명세서</h3>
-                <button id="close-payslip-btn" class="btn text" style="color:var(--sesame); font-size: 1.2rem; padding: 0; line-height: 1;">&times;</button>
+                <button id="close-payslip-btn" class="btn text" style="color:var(--ink-muted); font-size: 1.2rem; padding: 0; line-height: 1;">&times;</button>
             </div>
             
             <div class="payslip-body" style="padding: 1.5rem; max-height: 70vh; overflow-y: auto;">
                 <!-- 급여 총액 부분 -->
                 <div class="payslip-header" style="text-align: center; margin-bottom: 1.5rem;">
                     <div style="margin-bottom: 0.8rem;">
-                        <label style="position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: rgba(243, 198, 81, 0.15); border: 1px solid rgba(243, 198, 81,0.4); border-radius: 20px; padding: 0.5rem 1rem; cursor: pointer; transition: all 0.2s;">
+                        <label style="position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: color-mix(in srgb, var(--hl) 15%, transparent); border: 1px solid color-mix(in srgb, var(--hl) 40%, transparent); border-radius: 20px; padding: 0.5rem 1rem; cursor: pointer; transition: all 0.2s;">
                             <span style="font-size: 1.1rem; line-height: 1;">📅</span>
                             <span id="payslip-month-label" style="color: #f3c651; font-size: 1rem; font-weight: 700; font-family: inherit;"></span>
                             <span style="font-size: 0.8rem; color: #f3c651; line-height: 1;">▼</span>

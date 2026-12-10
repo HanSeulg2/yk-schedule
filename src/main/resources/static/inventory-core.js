@@ -1,0 +1,180 @@
+// 재고관리 순수 로직 (브라우저: window.YKInvCore, Node: module.exports)
+(function (root) {
+    const DAY = 86400000;
+
+    function toMillis(ts) {
+        if (!ts) return null;
+        if (typeof ts === 'number') return ts;
+        if (typeof ts.toMillis === 'function') return ts.toMillis();
+        if (ts instanceof Date) return ts.getTime();
+        return null;
+    }
+
+    function escapeHtml(s) {
+        if (s === undefined || s === null) return '';
+        return String(s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function normalizeItem(raw) {
+        const r = raw || {};
+        let orderState = r.orderState;
+        if (orderState !== 'none' && orderState !== 'needed' && orderState !== 'ordered') {
+            orderState = r.isOrdered ? 'ordered' : 'none';
+        }
+        return {
+            ...r,
+            id: r.id,
+            name: r.name || '(이름 없음)',
+            category: r.category || '',
+            location: r.location || '',
+            unit: r.unit || '',
+            quantity: Number.isFinite(r.quantity) ? r.quantity : (parseInt(r.quantity, 10) || 0),
+            threshold: Number.isFinite(r.threshold) ? r.threshold : (parseInt(r.threshold, 10) || 0),
+            trackMode: r.trackMode === 'fresh' ? 'fresh' : 'count',
+            shelfLifeDays: Number.isFinite(r.shelfLifeDays) && r.shelfLifeDays > 0 ? r.shelfLifeDays : null,
+            purchaseType: r.purchaseType === 'search' ? 'search' : 'fixed',
+            purchaseSite: r.purchaseSite || '',
+            purchaseUrl: r.purchaseUrl || '',
+            searchKeyword: r.searchKeyword || '',
+            orderState,
+            memo: r.memo || '',
+        };
+    }
+
+    function legacyFields(orderState, qty, threshold) {
+        if (orderState === 'ordered') return { isOrdered: true, status: 'ordered' };
+        if (orderState === 'needed' || qty < threshold) return { isOrdered: false, status: 'danger' };
+        return { isOrdered: false, status: 'good' };
+    }
+
+    function byCreated(a, b) {
+        const ta = toMillis(a.createdAt), tb = toMillis(b.createdAt);
+        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+        return String(a.name).localeCompare(String(b.name), 'ko');
+    }
+
+    // 점검 화면 그룹: 보관 위치 > 분류 > 기타. 위치 순서는 locations 설정 순서.
+    function groupForCheck(items, locations) {
+        const locOrder = Array.isArray(locations) ? locations : [];
+        const groups = new Map();
+        items.forEach(it => {
+            let key, title, rank;
+            if (it.location) {
+                key = 'loc:' + it.location; title = it.location;
+                const i = locOrder.indexOf(it.location);
+                rank = i >= 0 ? i : 500;
+            } else if (it.category) {
+                key = 'cat:' + it.category; title = it.category; rank = 1000;
+            } else {
+                key = 'etc'; title = '기타'; rank = 2000;
+            }
+            if (!groups.has(key)) groups.set(key, { key, title, rank, items: [] });
+            groups.get(key).items.push(it);
+        });
+        const arr = Array.from(groups.values());
+        arr.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'ko'));
+        arr.forEach(g => g.items.sort(byCreated));
+        return arr.map(({ key, title, items }) => ({ key, title, items }));
+    }
+
+    // draft: { itemId: { qty:number, confirmed:boolean } }
+    function computeCheckResult(items, draft) {
+        const d = draft || {};
+        const updates = [];
+        const shortageIds = [];
+        const clearedIds = [];
+        let unconfirmed = 0;
+        items.forEach(it => {
+            const e = d[it.id];
+            if (!e || !e.confirmed) { unconfirmed++; return; }
+            const after = Math.max(0, parseInt(e.qty, 10) || 0);
+            updates.push({ id: it.id, name: it.name, before: it.quantity, after });
+            if (it.orderState === 'ordered') return;
+            if (after < it.threshold) shortageIds.push(it.id);
+            else if (it.orderState === 'needed') clearedIds.push(it.id);
+        });
+        return { updates, shortageIds, clearedIds, unconfirmed };
+    }
+
+    function startOfDay(ms) {
+        const d = new Date(ms);
+        d.setHours(0, 0, 0, 0);
+        return d.getTime();
+    }
+
+    function dayNumber(fromMs, nowMs) {
+        return Math.round((startOfDay(nowMs) - startOfDay(fromMs)) / DAY) + 1;
+    }
+
+    // 신선 관리 품목의 경과일 표시
+    function freshInfo(item, nowMs) {
+        if (!item || item.trackMode !== 'fresh') return null;
+        const opened = toMillis(item.openedAt);
+        if (opened !== null) {
+            const n = dayNumber(opened, nowMs);
+            let level = 'ok';
+            if (item.shelfLifeDays) {
+                if (n > item.shelfLifeDays) level = 'danger';
+                else if (n === item.shelfLifeDays) level = 'warn';
+            }
+            return { label: `개봉 ${n}일째`, level };
+        }
+        const received = toMillis(item.receivedAt);
+        if (received !== null) return { label: `입고 ${dayNumber(received, nowMs)}일째`, level: 'ok' };
+        return { label: '미개봉', level: 'ok' };
+    }
+
+    function searchUrls(keyword) {
+        const q = encodeURIComponent(keyword || '');
+        return {
+            coupang: 'https://www.coupang.com/np/search?q=' + q,
+            naver: 'https://search.shopping.naver.com/search/all?query=' + q,
+        };
+    }
+
+    function groupForOrder(items) {
+        const fixed = new Map();
+        const search = [];
+        const ordered = [];
+        let neededCount = 0;
+        items.forEach(it => {
+            if (it.orderState === 'ordered') { ordered.push(it); return; }
+            if (it.orderState !== 'needed') return;
+            neededCount++;
+            if (it.purchaseType === 'search') { search.push(it); return; }
+            const site = it.purchaseSite || '';
+            if (!fixed.has(site)) fixed.set(site, { title: site || '구매처 미지정', url: '', items: [], unnamed: !site });
+            const g = fixed.get(site);
+            g.items.push(it);
+            if (!g.url && it.purchaseUrl) g.url = it.purchaseUrl;
+        });
+        const named = Array.from(fixed.values()).filter(g => !g.unnamed).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+        const unnamed = Array.from(fixed.values()).filter(g => g.unnamed);
+        const needed = named.concat(unnamed).map(({ title, url, items }) => ({ title, url, items, type: 'fixed' }));
+        if (search.length) needed.push({ title: '그때그때 최저가', url: '', items: search, type: 'search' });
+        needed.forEach(g => g.items.sort(byCreated));
+        ordered.sort((a, b) => (toMillis(a.orderedAt) || 0) - (toMillis(b.orderedAt) || 0));
+        return { needed, ordered, neededCount };
+    }
+
+    // 입고 시 변경할 필드 (타임스탬프는 호출 측에서 추가)
+    function receivePatch(item, qty) {
+        const add = Math.max(0, parseInt(qty, 10) || 0);
+        const quantity = item.quantity + add;
+        const patch = { quantity, orderState: 'none', ...legacyFields('none', quantity, item.threshold) };
+        if (item.trackMode === 'fresh') patch.openedAt = null;
+        return patch;
+    }
+
+    const api = {
+        toMillis, escapeHtml, normalizeItem, legacyFields, groupForCheck,
+        computeCheckResult, freshInfo, searchUrls, groupForOrder, receivePatch,
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    else root.YKInvCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -60,22 +60,9 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let dayOfWeekChartInstance = null;
     
-    const defaultInventoryItems = [
-        { id: 'veg', name: '야채' },
-        { id: 'sauce', name: '소스' },
-        { id: 'frozen', name: '냉동제품' },
-        { id: 'poke-bowl', name: '포케 용기' },
-        { id: 'bento-box', name: '도시락 용기' },
-        { id: 'oil', name: '식용유' },
-        { id: 'bag-l', name: '배달 봉투 (대)' },
-        { id: 'bag-m', name: '배달 봉투 (중)' },
-        { id: 'bag-s', name: '배달 봉투 (소)' }
-    ];
     let inventoryData = {};
     let disposalData = {};
-    let inventoryCheckData = null;
     let handoverData = [];
-    let localInventoryEdits = {}; // To preserve unsaved changes across renders
     
     const TIMELINE_START = 9;
     const TIMELINE_END = 24; // 09:00 ~ 24:00 (midnight)
@@ -140,7 +127,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const monthlyGrid = document.getElementById('monthly-grid');
     const adminMonthlyGrid = document.getElementById('admin-monthly-grid');
     const salaryTbody = document.getElementById('salary-tbody');
-    const inventoryTbody = document.getElementById('inventory-tbody');
 
     // Modal Elements
     const mobileDailyModal = document.getElementById('mobile-daily-detail-modal');
@@ -277,11 +263,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const newInventoryCategorySelect = document.getElementById('new-inventory-category');
     let inventoryCategories = [];
 
-    function showConfirm(msg, callback) {
+    function showConfirm(msg, callback, okLabel) {
         confirmModalMessage.textContent = msg;
+        if (okConfirmBtn) okConfirmBtn.textContent = okLabel || '삭제';
         currentConfirmCallback = callback;
         confirmModal.style.display = 'flex';
     }
+    window.ykConfirm = showConfirm;
 
     window.showToast = function(message, type = 'success') {
         const container = document.getElementById('toast-container');
@@ -289,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         const toast = document.createElement('div');
         toast.style.cssText = `
-            background: ${type === 'success' ? 'var(--primary-color)' : 'var(--danger)'};
+            background: ${type === 'success' ? 'var(--primary)' : 'var(--danger)'};
             color: white;
             padding: 12px 24px;
             border-radius: 8px;
@@ -387,15 +375,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 resetPayload.receivedDate = '';
                 resetPayload.openedDate = '';
                 resetPayload.actionDate = '';
+                resetPayload.receivedAt = null;
+                resetPayload.openedAt = null;
+                resetPayload.orderState = 'none';
                 // resetPayload.memo = ''; // Keep inventory memo separate, don't clear it
                 resetPayload.isOrdered = false;
                 resetPayload.status = 'danger';
+                if ((parseInt(data.threshold, 10) || 0) > 0) resetPayload.orderState = 'needed';
             }
 
             try {
                 confirmDisposalBtn.textContent = '처리 중...';
                 await db.collection('disposals').doc(disposalId).set(disposalPayload);
                 await db.collection('inventory').doc(id).set(resetPayload, { merge: true });
+                db.collection('inventoryLogs').add({
+                    itemId: id, itemName: data.name, type: 'disposed', qty: disposalQty,
+                    memo: memo, at: firebase.firestore.FieldValue.serverTimestamp()
+                }).catch(e => console.error(e));
                 closeDisposalModal();
             } catch(e) {
                 console.error('Error archiving disposal', e);
@@ -480,9 +476,6 @@ document.addEventListener('DOMContentLoaded', () => {
             snapshot.forEach(doc => {
                 inventoryData[doc.id] = { ...doc.data(), id: doc.id };
             });
-            if (viewMode === 'inventory') {
-                renderInventory();
-            }
         });
         
         db.collection('settings').doc('inventoryCategories').onSnapshot(doc => {
@@ -493,7 +486,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 db.collection('settings').doc('inventoryCategories').set({ list: inventoryCategories });
             }
             renderInventoryCategories();
-            if (viewMode === 'inventory') renderInventory();
         });
         // Disposals
         db.collection('disposals').onSnapshot(snapshot => {
@@ -506,18 +498,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
         
-        // Inventory Check
-        db.collection('settings').doc('inventoryCheck').onSnapshot(doc => {
-            if (doc.exists) {
-                inventoryCheckData = doc.data();
-            } else {
-                inventoryCheckData = null;
-            }
-            if (viewMode === 'inventory' || viewMode === 'disposal') {
-                renderInventoryCheckStatus();
-            }
-        });
-
         // Handovers
         db.collection('handovers').orderBy('createdAt', 'desc').limit(50).onSnapshot(snapshot => {
             handoverData = [];
@@ -697,13 +677,29 @@ document.addEventListener('DOMContentLoaded', () => {
         if(e.key === 'Enter') checkPassword();
     });
 
+    // 다른 모듈(재고관리 등)에서 관리자 비밀번호 확인을 요청할 때 사용
+    let pendingPasswordCallback = null;
+    window.ykRequestAdmin = function(callback) {
+        passwordTargetAction = 'callback';
+        pendingPasswordCallback = callback;
+        passwordModal.style.display = 'flex';
+        salaryPasswordInput.focus();
+    };
+    window.ykGetEmployees = function() {
+        return employees.filter(e => !e.isResigned).map(e => ({ id: e.id, name: e.name }));
+    };
+
     function checkPassword() {
         const pwd = salaryPasswordInput.value;
         if(pwd === adminPassword) {
             passwordModal.style.display = 'none';
             salaryPasswordInput.value = '';
             
-            if (passwordTargetAction === 'salary') {
+            if (passwordTargetAction === 'callback') {
+                const cb = pendingPasswordCallback;
+                pendingPasswordCallback = null;
+                if (cb) cb();
+            } else if (passwordTargetAction === 'salary') {
                 setViewMode('salary');
             } else if (passwordTargetAction === 'manage-presets') {
                 presetManageModal.style.display = 'flex';
@@ -966,32 +962,6 @@ document.addEventListener('DOMContentLoaded', () => {
         updateBoard();
     });
     
-    const addInventoryBtn = document.getElementById('add-inventory-btn');
-    const newInventoryNameInput = document.getElementById('new-inventory-name');
-    
-    if (addInventoryBtn) {
-        addInventoryBtn.addEventListener('click', async () => {
-            const name = document.getElementById('new-inventory-name').value.trim();
-            const category = document.getElementById('new-inventory-category') ? document.getElementById('new-inventory-category').value : 'none';
-            if (!name) return;
-            try {
-                await db.collection('inventory').add({
-                    name: name,
-                    category: (category === 'none' || category === 'all') ? '' : category,
-                    quantity: 0,
-                    threshold: 0,
-                    isOrdered: false,
-                    status: 'good',
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
-                document.getElementById('new-inventory-name').value = '';
-                // Don't reset category filter so they can keep adding to the same category
-            } catch (e) {
-                console.error('Error adding inventory', e);
-            }
-        });
-    }
-
     viewDailyBtn.addEventListener('click', () => setViewMode('daily'));
     viewWeeklyBtn.addEventListener('click', () => setViewMode('weekly'));
     viewMonthlyBtn.addEventListener('click', () => setViewMode('monthly'));
@@ -1309,13 +1279,11 @@ document.addEventListener('DOMContentLoaded', () => {
             viewInventoryBtn.classList.add('active');
             viewContainerInventory.style.display = 'block';
             document.getElementById('date-controls-wrapper').style.visibility = 'hidden'; // hide board controls for inventory
-            renderInventoryCheckStatus();
-            renderInventory(); // Load inventory data
+            if (window.ykInventory) window.ykInventory.show();
         } else if (mode === 'disposal') {
             viewInventoryBtn.classList.add('active'); // Keep inventory tab highlighted
             if (viewContainerDisposal) viewContainerDisposal.style.display = 'block';
             document.getElementById('date-controls-wrapper').style.visibility = 'hidden'; 
-            renderInventoryCheckStatus();
             renderDisposalArchive();
         } else if (mode === 'rules') {
             if (viewRulesBtn) viewRulesBtn.classList.add('active');
@@ -1487,161 +1455,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // --- Inventory Management ---
-    window.recalcInventoryStatus = function(id) {
-        const row = document.getElementById(`inv-row-${id}`);
-        if (!row) return;
-        const qty = parseInt(row.querySelector('.inv-qty').value) || 0;
-        const thres = parseInt(row.querySelector('.inv-threshold').value) || 0;
-        const isOrdered = row.querySelector('.inv-ordered').checked;
-        const badgeContainer = row.querySelector('.inv-badge-container');
-        
-        if (isOrdered) {
-            badgeContainer.innerHTML = `<span class="status-badge status-ordered">배송 중<br>🚚</span>`;
-        } else if (qty < thres) {
-            badgeContainer.innerHTML = `<span class="status-badge status-danger">부족<br>(발주요망)</span>`;
-        } else {
-            badgeContainer.innerHTML = `<span class="status-badge status-good">충분<br>(여유)</span>`;
-        }
-    };
-    
-    window.updateLocalEdit = function(id, field, value, isCheckbox = false) {
-        if (!localInventoryEdits[id]) localInventoryEdits[id] = {};
-        localInventoryEdits[id][field] = value;
-        if (field === 'quantity' || field === 'threshold' || field === 'isOrdered') {
-            recalcInventoryStatus(id);
-        }
-    };
-
-    window.saveAllInventory = async function() {
-        const ids = Object.keys(localInventoryEdits);
-        if (ids.length === 0) {
-            alert('저장할 변경사항이 없습니다.');
-            return;
-        }
-        const saveAllBtn = document.getElementById('save-all-inventory-btn');
-        if(saveAllBtn) {
-            saveAllBtn.textContent = '저장 중...';
-            saveAllBtn.disabled = true;
-        }
-        
-        const batch = db.batch();
-        ids.forEach(id => {
-            const data = inventoryData[id] || { name: '알 수 없음' };
-            const edits = localInventoryEdits[id];
-            
-            const newName = edits.name !== undefined ? edits.name : (data.name || '');
-            const newCategory = edits.category !== undefined ? edits.category : (data.category || '');
-            const qty = edits.quantity !== undefined ? edits.quantity : (data.quantity || 0);
-            const thres = edits.threshold !== undefined ? edits.threshold : (data.threshold || 0);
-            const isOrdered = edits.isOrdered !== undefined ? edits.isOrdered : (data.isOrdered || false);
-            
-            let status = 'good';
-            if (isOrdered) status = 'ordered';
-            else if (qty < thres) status = 'danger';
-
-            const payload = {
-                name: newName,
-                category: newCategory === 'none' ? '' : newCategory,
-                quantity: qty,
-                threshold: thres,
-                isOrdered: isOrdered,
-                status: status,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            };
-            if (edits.receivedDate !== undefined) payload.receivedDate = edits.receivedDate;
-            if (edits.openedDate !== undefined) payload.openedDate = edits.openedDate;
-            if (edits.actionDate !== undefined) payload.actionDate = edits.actionDate;
-            if (edits.memo !== undefined) payload.memo = edits.memo;
-
-            batch.set(db.collection('inventory').doc(id), payload, { merge: true });
-        });
-        
-        try {
-            await batch.commit();
-            localInventoryEdits = {}; // Clear all local edits
-            showToast('✅ 전체 재고가 성공적으로 저장되었습니다!');
-            if(saveAllBtn) {
-                saveAllBtn.textContent = '일괄 저장 ✓';
-                setTimeout(() => {
-                    saveAllBtn.textContent = '💾 변경사항 일괄 저장';
-                    saveAllBtn.disabled = false;
-                }, 2000);
-            }
-        } catch (e) {
-            console.error('Error saving all inventory', e);
-            alert('일괄 저장에 실패했습니다.');
-            if(saveAllBtn) {
-                saveAllBtn.textContent = '💾 변경사항 일괄 저장';
-                saveAllBtn.disabled = false;
-            }
-        }
-    };
-
-    window.saveInventoryItem = async function(id) {
-        const row = document.getElementById(`inv-row-${id}`);
-        if (!row) return;
-        
-        const btn = row.querySelector('.save-inv-btn');
-        const originalText = btn.textContent;
-        btn.textContent = '저장중...';
-        btn.disabled = true;
-
-        const data = inventoryData[id] || { name: '알 수 없음' };
-        
-        const newName = row.querySelector('.inv-name') ? row.querySelector('.inv-name').value.trim() || data.name : data.name;
-        const catSelect = row.querySelector('.inv-category');
-        const newCategory = catSelect ? (catSelect.value === 'none' ? '' : catSelect.value) : (data.category || '');
-        
-        const qty = parseInt(row.querySelector('.inv-qty').value) || 0;
-        const thres = parseInt(row.querySelector('.inv-threshold').value) || 0;
-        const isOrdered = row.querySelector('.inv-ordered').checked;
-        
-        let status = 'good';
-        if (isOrdered) status = 'ordered';
-        else if (qty < thres) status = 'danger';
-
-        const payload = {
-            id: id,
-            name: newName,
-            category: newCategory,
-            quantity: qty,
-            threshold: thres,
-            isOrdered: isOrdered,
-            status: status,
-            receivedDate: row.querySelector('.inv-received').value,
-            openedDate: row.querySelector('.inv-opened').value,
-            actionDate: row.querySelector('.inv-action').value,
-            memo: row.querySelector('.inv-memo').value,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        };
-
-        // Alert removed
-        try {
-            await db.collection('inventory').doc(id).set(payload, { merge: true });
-            delete localInventoryEdits[id]; // Clear local edit for this item
-            showToast(`✅ ${newName} 품목이 저장되었습니다!`);
-            btn.textContent = '저장됨 ✓';
-            setTimeout(() => {
-                btn.textContent = originalText;
-                btn.disabled = false;
-            }, 2000);
-        } catch(e) {
-            console.error('Error saving inventory', e);
-            btn.textContent = '실패';
-            btn.disabled = false;
-        }
-    };
-    
     window.archiveDisposal = function(id) {
-        const row = document.getElementById(`inv-row-${id}`);
-        if (!row) return;
-        
-        const qty = parseInt(row.querySelector('.inv-qty').value) || 0;
-        const memo = row.querySelector('.inv-memo').value;
         const data = inventoryData[id];
         if (!data) return;
-        
+        const qty = parseInt(data.quantity, 10) || 0;
         if (qty <= 0) {
             alert('현재 수량이 0개입니다. 폐기할 항목이 없습니다.');
             return;
@@ -1652,7 +1469,7 @@ document.addEventListener('DOMContentLoaded', () => {
         disposalCurrentQtyEl.textContent = qty;
         disposalQtyInput.max = qty;
         disposalQtyInput.value = qty; // Default to all
-        disposalMemoInput.value = ''; // Do not load inventory memo, keep it separate
+        disposalMemoInput.value = '';
         
         disposalModal.style.display = 'flex';
     };
@@ -1667,17 +1484,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    window.deleteInventoryItem = async function(id) {
-        showConfirm('정말 이 품목 자체를 삭제하시겠습니까? (재고 목록에서 영구 삭제됩니다)', async () => {
-            try {
-                await db.collection('inventory').doc(id).delete();
-                delete inventoryData[id];
-                renderInventory();
-            } catch (e) {
-                console.error('Error deleting inventory', e);
-            }
-        });
-    };
 
     function renderDisposalArchive() {
         const tbody = document.getElementById('disposal-tbody');
@@ -1726,217 +1532,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div style="background: rgba(0,0,0,0.3); padding: 0.8rem; border-radius: 4px; border-left: 2px solid var(--danger); font-size: 0.85rem; color: #ddd; margin-top: 0.5rem;">${data.memo || '사유 없음'}</div>
                 `;
                 mobileList.appendChild(card);
-            }
-        });
-    }
-
-    const checkBanner = document.getElementById('inventory-check-banner');
-    const checkIcon = document.getElementById('inventory-check-icon');
-    const checkTitle = document.getElementById('inventory-check-title');
-    const checkDesc = document.getElementById('inventory-check-desc');
-    const checkBtn = document.getElementById('complete-inventory-check-btn');
-
-    function renderInventoryCheckStatus() {
-        if (!checkBanner) return;
-        
-        const todayStr = formatDateString(new Date());
-        let isCheckedToday = false;
-        let checkedTimeStr = '';
-
-        if (inventoryCheckData && inventoryCheckData.lastCheckedDate === todayStr) {
-            isCheckedToday = true;
-            if (inventoryCheckData.checkedAt) {
-                const d = inventoryCheckData.checkedAt.toDate();
-                checkedTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-            }
-        }
-
-        if (isCheckedToday) {
-            checkBanner.style.background = 'rgba(16, 185, 129, 0.1)';
-            checkBanner.style.borderColor = 'rgba(16, 185, 129, 0.3)';
-            checkIcon.textContent = '✅';
-            checkTitle.textContent = `오늘(${todayStr}) 재고 점검: 완료 (${checkedTimeStr})`;
-            checkTitle.style.color = '#10b981';
-            checkDesc.textContent = '점검이 완료되었습니다. 고생하셨습니다!';
-            checkBtn.textContent = '점검 취소';
-            checkBtn.className = 'btn outline-danger';
-        } else {
-            checkBanner.style.background = 'rgba(239, 68, 68, 0.1)';
-            checkBanner.style.borderColor = 'rgba(239, 68, 68, 0.3)';
-            checkIcon.textContent = '🔴';
-            checkTitle.textContent = `오늘(${todayStr}) 재고 점검: 미완료`;
-            checkTitle.style.color = 'white';
-            checkDesc.textContent = '오전 근무자는 재고 확인 후 우측 버튼을 눌러주세요.';
-            checkBtn.textContent = '점검 완료하기';
-            checkBtn.className = 'btn primary';
-        }
-    }
-
-    if (checkBtn) {
-        checkBtn.addEventListener('click', async () => {
-            const todayStr = formatDateString(new Date());
-            const isCurrentlyChecked = inventoryCheckData && inventoryCheckData.lastCheckedDate === todayStr;
-
-            checkBtn.disabled = true;
-            try {
-                if (isCurrentlyChecked) {
-                    if (confirm('오늘의 재고 점검 상태를 미완료로 되돌리시겠습니까?')) {
-                        await db.collection('settings').doc('inventoryCheck').set({
-                            lastCheckedDate: '',
-                            checkedAt: null
-                        });
-                    }
-                } else {
-                    await db.collection('settings').doc('inventoryCheck').set({
-                        lastCheckedDate: todayStr,
-                        checkedAt: firebase.firestore.FieldValue.serverTimestamp()
-                    });
-                }
-            } catch (e) {
-                console.error(e);
-                alert('처리 실패');
-            } finally {
-                checkBtn.disabled = false;
-            }
-        });
-    }
-
-    if (newInventoryCategorySelect) {
-        newInventoryCategorySelect.addEventListener('change', renderInventory);
-    }
-
-    function renderInventory() {
-        if (!inventoryTbody) return;
-        inventoryTbody.innerHTML = '';
-        
-        const getStatusHtml = (status) => {
-            if (status === 'ordered') return `<span class="status-badge status-ordered">배송 중<br>🚚</span>`;
-            if (status === 'danger') return `<span class="status-badge status-danger">부족<br>(발주요망)</span>`;
-            return `<span class="status-badge status-good">충분<br>(여유)</span>`;
-        };
-        
-        const categoryFilter = document.getElementById('new-inventory-category') ? document.getElementById('new-inventory-category').value : 'all';
-        
-        const items = Object.values(inventoryData).filter(data => {
-            if (categoryFilter === 'all') return true;
-            if (categoryFilter === 'none') return !data.category || data.category === '';
-            return data.category === categoryFilter;
-        }).sort((a, b) => {
-            const catA = a.category || 'zzz'; // push no category to bottom
-            const catB = b.category || 'zzz';
-            if (catA < catB) return -1;
-            if (catA > catB) return 1;
-            
-            if (a.createdAt && b.createdAt) return a.createdAt.toMillis() - b.createdAt.toMillis();
-            return a.name.localeCompare(b.name);
-        });
-
-        const mobileInventoryList = document.getElementById('mobile-inventory-list');
-        if (mobileInventoryList) mobileInventoryList.innerHTML = '';
-
-        items.forEach(data => {
-            const edits = localInventoryEdits[data.id] || {};
-            const merged = { ...data, ...edits };
-            
-            const qty = merged.quantity || 0;
-            const thres = merged.threshold || 0;
-            const isOrdered = merged.isOrdered ? 'checked' : '';
-            
-            let currentStatus = 'good';
-            if (merged.isOrdered) currentStatus = 'ordered';
-            else if (qty < thres) currentStatus = 'danger';
-            
-            let catOptions = `<option value="none">구분 없음</option>`;
-            inventoryCategories.forEach(cat => {
-                const selected = merged.category === cat ? 'selected' : '';
-                catOptions += `<option value="${cat}" ${selected}>${cat}</option>`;
-            });
-
-            // 1. Desktop Row
-            const tr = document.createElement('tr');
-            tr.id = `inv-row-${data.id}`;
-            const catSelect = `<select class="inv-category" onchange="updateLocalEdit('${data.id}', 'category', this.value)" style="padding: 0.4rem; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: white; width: 100%; font-size: 0.85rem;">${catOptions}</select>`;
-            tr.innerHTML = `
-                <td>${catSelect}</td>
-                <td style="text-align: left; padding-left: 0.5rem; padding-right: 0.5rem;">
-                    <input type="text" class="inv-name" value="${merged.name}" oninput="updateLocalEdit('${data.id}', 'name', this.value)" style="padding: 0.4rem; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white; width: 100%; font-weight: 600; font-size: 0.95rem;">
-                </td>
-                <td>
-                    <div style="display: flex; align-items: center; justify-content: center; gap: 0.3rem;">
-                        <input type="number" class="inv-qty inv-qty-input" value="${qty}" min="0" oninput="updateLocalEdit('${data.id}', 'quantity', parseInt(this.value)||0)">
-                        <span style="color: var(--text-muted);">/</span>
-                        <input type="number" class="inv-threshold inv-qty-input" value="${thres}" min="0" oninput="updateLocalEdit('${data.id}', 'threshold', parseInt(this.value)||0)" title="경고 기준 수량">
-                    </div>
-                </td>
-                <td>
-                    <div style="display: flex; flex-direction: column; align-items: center; gap: 0.4rem;">
-                        <div class="inv-badge-container">${getStatusHtml(currentStatus)}</div>
-                        <label style="font-size: 0.75rem; color: var(--text-muted); cursor: pointer;">
-                            <input type="checkbox" class="inv-ordered" onchange="updateLocalEdit('${data.id}', 'isOrdered', this.checked)" ${isOrdered}> 발주 완료
-                        </label>
-                    </div>
-                </td>
-                <td><input type="date" class="inv-received" value="${merged.receivedDate || ''}" onchange="updateLocalEdit('${data.id}', 'receivedDate', this.value)"></td>
-                <td><input type="date" class="inv-opened" value="${merged.openedDate || ''}" onchange="updateLocalEdit('${data.id}', 'openedDate', this.value)"></td>
-                <td><input type="date" class="inv-action" value="${merged.actionDate || ''}" onchange="updateLocalEdit('${data.id}', 'actionDate', this.value)"></td>
-                <td><input type="text" class="inv-memo" value="${merged.memo || ''}" placeholder="메모 (사유 등)" oninput="updateLocalEdit('${data.id}', 'memo', this.value)"></td>
-                <td>
-                    <div style="display: flex; gap: 0.2rem; justify-content: center; margin-bottom: 0.3rem;">
-                        <button class="btn primary btn-sm save-inv-btn" onclick="saveInventoryItem('${data.id}')">저장</button>
-                        <button class="btn outline-danger btn-sm" onclick="deleteInventoryItem('${data.id}')" title="목록에서 삭제">삭제</button>
-                    </div>
-                    <button class="btn secondary btn-sm" style="width: 100%; font-size: 0.75rem; padding: 0.2rem;" onclick="archiveDisposal('${data.id}')">🗑️ 폐기 이관</button>
-                </td>
-            `;
-            inventoryTbody.appendChild(tr);
-
-            // 2. Mobile Card
-            if (mobileInventoryList) {
-                const card = document.createElement('div');
-                card.className = 'mobile-inventory-card';
-                card.innerHTML = `
-                    <div class="mobile-inventory-card-header">
-                        <select onchange="updateLocalEdit('${data.id}', 'category', this.value)" style="width: auto; padding: 0.3rem; font-size: 0.8rem; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.2); color: var(--text-muted); border-radius: 4px;">${catOptions}</select>
-                        <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            ${getStatusHtml(currentStatus)}
-                            <label style="font-size: 0.75rem; color: var(--text-muted); cursor: pointer;"><input type="checkbox" onchange="updateLocalEdit('${data.id}', 'isOrdered', this.checked)" ${isOrdered}> 발주</label>
-                        </div>
-                    </div>
-                    <input type="text" value="${merged.name}" oninput="updateLocalEdit('${data.id}', 'name', this.value)" style="font-size: 1.1rem; font-weight: bold; background: transparent; border: none; border-bottom: 1px solid rgba(255,255,255,0.2); border-radius: 0; padding: 0.2rem 0; color: white;">
-                    
-                    <div class="mobile-inventory-card-row" style="margin-top: 0.5rem;">
-                        <span class="mobile-inventory-card-label">수량 / 기준</span>
-                        <div style="display: flex; gap: 0.3rem; align-items: center;">
-                            <input type="number" value="${qty}" min="0" oninput="updateLocalEdit('${data.id}', 'quantity', parseInt(this.value)||0)" style="width: 60px; text-align: center;">
-                            <span style="color: var(--text-muted);">/</span>
-                            <input type="number" value="${thres}" min="0" oninput="updateLocalEdit('${data.id}', 'threshold', parseInt(this.value)||0)" style="width: 60px; text-align: center;">
-                        </div>
-                    </div>
-                    
-                    <div class="mobile-inventory-card-row">
-                        <span class="mobile-inventory-card-label">입고일</span>
-                        <input type="date" value="${merged.receivedDate || ''}" onchange="updateLocalEdit('${data.id}', 'receivedDate', this.value)">
-                    </div>
-                    <div class="mobile-inventory-card-row">
-                        <span class="mobile-inventory-card-label">개봉일</span>
-                        <input type="date" value="${merged.openedDate || ''}" onchange="updateLocalEdit('${data.id}', 'openedDate', this.value)">
-                    </div>
-                    <div class="mobile-inventory-card-row">
-                        <span class="mobile-inventory-card-label">손질/조리일</span>
-                        <input type="date" value="${merged.actionDate || ''}" onchange="updateLocalEdit('${data.id}', 'actionDate', this.value)">
-                    </div>
-                    <div class="mobile-inventory-card-row">
-                        <span class="mobile-inventory-card-label">메모</span>
-                        <input type="text" value="${merged.memo || ''}" placeholder="메모 입력" oninput="updateLocalEdit('${data.id}', 'memo', this.value)">
-                    </div>
-                    
-                    <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-                        <button class="btn primary" style="flex: 1;" onclick="saveInventoryItem('${data.id}')">저장</button>
-                        <button class="btn outline-danger" onclick="deleteInventoryItem('${data.id}')">삭제</button>
-                        <button class="btn secondary" onclick="archiveDisposal('${data.id}')">폐기</button>
-                    </div>
-                `;
-                mobileInventoryList.appendChild(card);
             }
         });
     }

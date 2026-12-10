@@ -1,0 +1,215 @@
+// 실행: node test/e2e/inventory.e2e.js [스크린샷 폴더]
+// 정적 서버 + 가짜 Firebase로 재고관리 화면을 검증한다. 운영 Firestore에 접속하지 않는다.
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const STATIC = path.join(__dirname, '../../src/main/resources/static');
+const FAKE = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
+const OUT = process.argv[2] || path.join(__dirname, 'out');
+fs.mkdirSync(OUT, { recursive: true });
+
+const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+function serve() {
+    const server = http.createServer((req, res) => {
+        const p = path.join(STATIC, decodeURIComponent(req.url.split('?')[0]).replace(/^\/$/, '/index.html'));
+        if (!p.startsWith(STATIC) || !fs.existsSync(p)) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' });
+        fs.createReadStream(p).pipe(res);
+    });
+    return new Promise(r => server.listen(0, () => r(server)));
+}
+
+const DAY = 86400000;
+async function seed(page) {
+    await page.evaluate((DAY) => {
+        const F = window.__fake; const now = Date.now();
+        F.seed('settings', 'admin', { password: '1234' });
+        F.seed('employees', 'e1', { name: '김민지', pin: '0000' });
+        F.seed('employees', 'e2', { name: '박준호', pin: '0000' });
+        F.seed('settings', 'inventoryCategories', { list: ['야채', '소스', '고기', '용기'] });
+        F.seed('settings', 'inventoryConfig', { checksPerDay: 2, locations: ['냉장고', '냉동고', '창고'] });
+        const items = [
+            ['onion', { name: '양파', category: '야채', location: '냉장고', quantity: 6, threshold: 5, unit: '개', trackMode: 'fresh', receivedAt: new F.Ts(now - DAY) }],
+            ['salmon', { name: '손질 연어', category: '고기', location: '냉장고', quantity: 2, threshold: 2, unit: '팩', trackMode: 'fresh', openedAt: new F.Ts(now - 2 * DAY), shelfLifeDays: 3 }],
+            ['garlic', { name: '다진마늘', category: '야채', location: '냉장고', quantity: 4, threshold: 3, unit: '통' }],
+            ['chicken', { name: '닭가슴살', category: '고기', location: '냉동고', quantity: 12, threshold: 10, unit: '팩', purchaseSite: '영칼', purchaseUrl: 'https://example.com/youngkcal' }],
+            ['stock', { name: '치킨스톡', category: '소스', location: '창고', quantity: 3, threshold: 2, purchaseSite: '영칼' }],
+            ['rice', { name: '쌀 20kg', category: '', location: '창고', quantity: 2, threshold: 1, purchaseType: 'search', searchKeyword: '쌀 20kg', lastPurchase: { site: '○○몰', price: 52000 } }],
+            ['bag', { name: '배달봉투 (중)', category: '용기', location: '', quantity: 150, threshold: 100, isOrdered: true }],
+            ['xss', { name: '<b>"테스트"</b> 소스', category: '소스', location: '', quantity: 1, threshold: 0 }],
+        ];
+        items.forEach(([id, d], i) => F.seed('inventory', id, { ...d, createdAt: new F.Ts(now - (100 - i) * 1000) }));
+    }, DAY);
+}
+
+const qtyInput = (page, id) => page.locator(`#inv-pane-check .inv-row[data-id="${id}"] input[data-act="qty"]`);
+const rowBtn = (page, id, act) => page.locator(`#inv-pane-check .inv-row[data-id="${id}"] [data-act="${act}"]`);
+const store = (page, coll, id) => page.evaluate(([c, i]) => JSON.parse(JSON.stringify(window.__fake.store[c] && (i ? window.__fake.store[c][i] : window.__fake.store[c]))), [coll, id]);
+
+async function openInventory(page) {
+    await page.evaluate(() => document.getElementById('view-inventory-btn').click());
+    await page.waitForSelector('#inv-pane-check .inv-row');
+}
+
+(async () => {
+    const server = await serve();
+    const base = `http://localhost:${server.address().port}/`;
+    const browser = await chromium.launch();
+    const errors = [];
+
+    async function newPage(viewport, scale) {
+        const ctx = await browser.newContext({ viewport, deviceScaleFactor: scale, serviceWorkers: 'block', hasTouch: viewport.width < 800 });
+        await ctx.route(/^https?:\/\/(?!localhost)/, route => {
+            const u = route.request().url();
+            if (u.includes('firebase-app-compat')) return route.fulfill({ contentType: 'application/javascript', body: FAKE });
+            if (u.endsWith('.css') || u.includes('fonts.googleapis')) return route.fulfill({ contentType: 'text/css', body: '' });
+            return route.fulfill({ contentType: 'application/javascript', body: '' });
+        });
+        const page = await ctx.newPage();
+        page.on('pageerror', e => errors.push(String(e)));
+        page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        page.on('dialog', d => d.dismiss());
+        await page.goto(base);
+        await seed(page);
+        return page;
+    }
+
+    // ---------- 모바일 ----------
+    const page = await newPage({ width: 390, height: 844 }, 2);
+    await openInventory(page);
+    await page.waitForTimeout(200);
+
+    // escape: 이름의 태그가 글자로 보여야 함
+    assert.strictEqual(await page.locator('#inv-pane-check b').count(), 0, 'html in item name must be escaped');
+    assert.ok((await page.locator('#inv-pane-check').innerText()).includes('<b>"테스트"</b> 소스'));
+    // 그룹 순서: 위치 순서 > 분류 > 기타
+    const heads = await page.locator('#inv-pane-check .inv-group-head > span:first-child').allInnerTexts();
+    assert.deepStrictEqual(heads, ['냉장고', '냉동고', '창고', '소스', '용기']);
+    await page.screenshot({ path: path.join(OUT, '1-check-mobile.png') });
+
+    // 점검자 선택 + 세기
+    await page.selectOption('#inv-checker', 'e2');
+    await rowBtn(page, 'onion', 'dec').click();   // 6 -> 5
+    await rowBtn(page, 'onion', 'dec').click();   // 5 -> 4 (기준 5 미만 → 부족)
+    await rowBtn(page, 'garlic', 'confirm').click(); // 그대로 4 확인
+    await qtyInput(page, 'chicken').fill('8');      // 직접 입력 (기준 10 미만)
+    assert.ok(await page.locator('.inv-row[data-id="onion"]').evaluate(e => e.classList.contains('is-short')));
+    assert.strictEqual(await page.locator('.inv-progress-text').innerText(), '3 / 8 확인');
+
+    // 입력 중 다른 기기에서 저장해도 세던 값 유지
+    await qtyInput(page, 'chicken').focus();
+    await page.evaluate(() => window.__fake.write('inventory', 'chicken', { quantity: 99 }));
+    await page.waitForTimeout(100);
+    assert.strictEqual(await qtyInput(page, 'chicken').inputValue(), '8');
+    await page.locator('.inv-round').click();
+    await page.waitForTimeout(100);
+    assert.strictEqual(await qtyInput(page, 'chicken').inputValue(), '8', 'draft wins over remote update');
+
+    // 새로고침해도 임시값 유지
+    await page.reload();
+    await seed(page);
+    await page.evaluate(() => window.__fake.write('inventory', 'chicken', { quantity: 99 }));
+    await openInventory(page);
+    await page.waitForTimeout(200);
+    assert.strictEqual(await qtyInput(page, 'onion').inputValue(), '4');
+    assert.strictEqual(await page.locator('#inv-checker').inputValue(), 'e2', 'checker remembered');
+    await page.locator('.inv-row[data-id="salmon"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, '2-check-in-progress-mobile.png') });
+
+    // 개봉 버튼 → 즉시 저장
+    await rowBtn(page, 'salmon', 'open').click();
+    await page.waitForTimeout(100);
+    const salmon = await store(page, 'inventory', 'salmon');
+    assert.ok(salmon.openedAt && salmon.openedAt.ms > Date.now() - 5000, 'openedAt recorded');
+
+    // 점검 완료 (미확인 있음 → 확인창)
+    await page.locator('[data-act="complete"]').click();
+    await page.waitForSelector('#confirm-modal', { state: 'visible' });
+    assert.strictEqual(await page.locator('#ok-confirm-btn').innerText(), '점검 완료');
+    await page.locator('#ok-confirm-btn').click();
+    await page.waitForSelector('.inv-summary');
+    const inv = await store(page, 'inventory');
+    assert.strictEqual(inv.onion.quantity, 4);
+    assert.strictEqual(inv.onion.orderState, 'needed');
+    assert.strictEqual(inv.onion.status, 'danger');
+    assert.strictEqual(inv.chicken.quantity, 8);
+    assert.strictEqual(inv.chicken.orderState, 'needed');
+    assert.strictEqual(inv.garlic.quantity, 4);
+    assert.ok(!inv.garlic.orderState || inv.garlic.orderState === 'none');
+    assert.strictEqual(inv.salmon.quantity, 2, 'unconfirmed untouched');
+    assert.strictEqual(inv.salmon.orderState, undefined, 'unconfirmed order state untouched');
+    const checks = Object.values(await store(page, 'inventoryChecks'));
+    assert.strictEqual(checks.length, 1);
+    assert.strictEqual(checks[0].checkerName, '박준호');
+    assert.strictEqual(checks[0].round, 1);
+    assert.deepStrictEqual(Object.keys(checks[0].counts).sort(), ['chicken', 'garlic', 'onion']);
+    assert.strictEqual(await page.locator('#inv-order-badge').innerText(), '2');
+    assert.ok((await page.locator('.inv-round').innerText()).includes('1/2'));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: path.join(OUT, '3-check-done-mobile.png') });
+
+    // 주문 탭
+    await page.locator('[data-act="go-order"]').click();
+    await page.waitForSelector('#inv-pane-order .inv-order-row');
+    const orderHeads = await page.locator('#inv-pane-order .inv-group-head > span:first-child').allInnerTexts();
+    assert.deepStrictEqual(orderHeads, ['영칼', '구매처 미지정', '주문함, 입고 대기']);
+    await page.screenshot({ path: path.join(OUT, '4-order-mobile.png') });
+
+    await page.locator('#inv-pane-order .inv-order-row[data-id="chicken"] [data-act="ordered"]').click();
+    await page.waitForSelector('#password-modal', { state: 'visible' });
+    await page.fill('#salary-password-input', '1234');
+    await page.click('#confirm-password-btn');
+    await page.waitForTimeout(150);
+    assert.strictEqual((await store(page, 'inventory', 'chicken')).orderState, 'ordered');
+    await page.locator('#inv-pane-order .inv-order-row[data-id="chicken"] [data-act="receive"]').click();
+    await page.waitForSelector('#inv-recv-qty');
+    await page.fill('#inv-recv-qty', '10');
+    await page.fill('#inv-recv-price', '35000');
+    await page.screenshot({ path: path.join(OUT, '5-receive-mobile.png') });
+    await page.click('#inv-recv-save');
+    await page.waitForTimeout(150);
+    const ch = await store(page, 'inventory', 'chicken');
+    assert.strictEqual(ch.quantity, 18);
+    assert.strictEqual(ch.orderState, 'none');
+    assert.strictEqual(ch.lastPurchase.site, '영칼');
+    assert.strictEqual(ch.lastPurchase.price, 35000);
+    const logs = Object.values(await store(page, 'inventoryLogs')).map(l => l.type).sort();
+    assert.deepStrictEqual(logs, ['opened', 'ordered', 'received']);
+
+    // 품목 관리 (이미 잠금 해제)
+    await page.locator('.inv-tab[data-tab="manage"]').click();
+    await page.waitForSelector('#inv-manage-body .inv-manage-row');
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: path.join(OUT, '6-manage-mobile.png') });
+    await page.locator('.inv-manage-row[data-id="rice"]').click();
+    await page.waitForSelector('#inv-edit-form');
+    assert.ok(await page.locator('#inv-edit-form [name="searchKeyword"]').isVisible());
+    assert.ok(!(await page.locator('#inv-edit-form [name="purchaseSite"]').isVisible()));
+    await page.screenshot({ path: path.join(OUT, '7-edit-mobile.png') });
+    await page.locator('#inv-modal [data-close]').first().click();
+
+    await page.click('#inv-add-item-btn');
+    await page.fill('#inv-edit-form [name="name"]', '대파');
+    await page.selectOption('#inv-edit-form [name="location"]', '냉장고');
+    await page.fill('#inv-edit-form [name="threshold"]', '3');
+    await page.locator('#inv-edit-form .inv-seg label:has-text("신선 관리")').click();
+    await page.locator('#inv-edit-form button[type="submit"]').click();
+    await page.waitForTimeout(150);
+    const added = Object.values(await store(page, 'inventory')).find(i => i.name === '대파');
+    assert.ok(added && added.trackMode === 'fresh' && added.location === '냉장고' && added.threshold === 3 && added.orderState === 'none');
+
+    // ---------- PC ----------
+    const desk = await newPage({ width: 1280, height: 860 }, 1);
+    await openInventory(desk);
+    await desk.waitForTimeout(200);
+    await desk.screenshot({ path: path.join(OUT, '8-check-desktop.png') });
+
+    await browser.close();
+    server.close();
+    const real = errors.filter(e => !/favicon|Failed to load resource|ServiceWorker|updatePresetSelects/i.test(e));
+    if (real.length) { console.error('Console errors:\n' + real.join('\n')); process.exit(1); }
+    console.log('E2E OK, screenshots in', OUT);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -91,6 +91,16 @@ test('groupForOrder groups needed by site, search items last', () => {
   assert.strictEqual(g.neededCount, 3);
 });
 
+test('groupForOrder: unnamed site group has no group link', () => {
+  const items = [
+    { id: '1', name: 'a', orderState: 'needed', purchaseType: 'fixed', purchaseUrl: 'https://a.example' },
+    { id: '2', name: 'b', orderState: 'needed', purchaseType: 'fixed' },
+  ].map(C.normalizeItem);
+  const g = C.groupForOrder(items);
+  assert.strictEqual(g.needed[0].title, '구매처 미지정');
+  assert.strictEqual(g.needed[0].url, '');
+});
+
 test('receivePatch adds quantity and resets order', () => {
   const p = C.receivePatch(C.normalizeItem({ id: 'a', name: 'A', quantity: 2, trackMode: 'fresh' }), 5);
   assert.strictEqual(p.quantity, 7);

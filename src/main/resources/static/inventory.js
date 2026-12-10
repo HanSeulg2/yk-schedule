@@ -221,16 +221,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const confirmed = !!(e && e.confirmed);
         const short = qty < it.threshold;
         const fresh = C.freshInfo(it, Date.now());
+        const exp = C.expiryInfo(it, Date.now());
+        const expCls = exp && exp.level === 'danger' ? ' is-expiring' : (exp && exp.level === 'warn' ? ' is-expiry-warn' : '');
         const unit = it.unit ? `<span class="inv-unit">${esc(it.unit)}</span>` : '';
         const ordered = it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : '';
         return `
-        <div class="inv-row${confirmed ? ' is-confirmed' : ''}${short ? ' is-short' : ''}" data-id="${esc(it.id)}">
+        <div class="inv-row${confirmed ? ' is-confirmed' : ''}${short ? ' is-short' : ''}${expCls}" data-id="${esc(it.id)}">
             <div class="inv-row-main">
                 <div class="inv-row-name">${esc(it.name)}${unit}</div>
                 <div class="inv-row-meta">
                     <span>기준 ${it.threshold}</span>
                     <span class="inv-flag short">부족</span>
                     ${ordered}
+                    ${exp ? `<span class="inv-exp ${exp.level}">${esc(exp.label)}</span>` : ''}
                     ${fresh ? `<span class="inv-fresh ${fresh.level}">${esc(fresh.label)}</span><button class="inv-open-btn" data-act="open">개봉</button>` : ''}
                 </div>
             </div>
@@ -279,6 +282,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </label>
                 <div class="inv-round">${roundText()}</div>
             </div>
+            ${(() => { const n = C.countExpiring(state.items, Date.now()); return n ? `<div class="inv-exp-alert" role="status">유통기한이 지났거나 2일 안에 끝나는 품목이 ${n}개 있습니다. 빨간색으로 표시된 품목을 먼저 확인해 주세요.</div>` : ''; })()}
             <div class="inv-progress" aria-live="polite">
                 <div class="inv-progress-track"><div class="inv-progress-bar" style="width:${p.total ? (p.done / p.total) * 100 : 0}%"></div></div>
                 <span class="inv-progress-text">${p.done} / ${p.total} 확인</span>
@@ -508,6 +512,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 <h3>${g.neededCount ? `주문할 품목 ${g.neededCount}개` : '주문 목록'}</h3>
                 <button class="inv-ghost" data-act="add-manual">+ 품목 직접 추가</button>
             </div>
+            <ol class="inv-howto">
+                <li>점검에서 기준 수량보다 적게 센 품목이 여기에 자동으로 올라옵니다.</li>
+                <li>[사이트 열기]나 [쿠팡 검색]으로 주문한 뒤 [주문함]을 누릅니다.</li>
+                <li>물건이 도착하면 [입고]를 누르고 받은 수량을 입력합니다. 재고에 더해집니다.</li>
+            </ol>
             ${neededHtml}
             ${orderedHtml}`;
     }
@@ -584,6 +593,9 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="form-group"><label>받은 수량</label>
                 <input type="text" inputmode="numeric" pattern="[0-9]*" id="inv-recv-qty" placeholder="예: 5">
             </div>
+            ${it.trackMode === 'fresh' ? `<div class="form-group"><label>유통기한 (선택, 비우면 기존 날짜 유지)</label>
+                <input type="date" id="inv-recv-exp" value="">
+            </div>` : ''}
             <div class="form-group"><label>구매처 (선택)</label>
                 <input type="text" id="inv-recv-site" value="${esc(lp.site || it.purchaseSite)}" placeholder="예: 영칼, ○○몰">
             </div>
@@ -603,6 +615,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const price = parseInt(m.querySelector('#inv-recv-price').value.replace(/[^0-9]/g, ''), 10) || 0;
                 const patch = { ...C.receivePatch(it, qty), receivedAt: FV.serverTimestamp(), orderedAt: null, updatedAt: FV.serverTimestamp() };
                 if (site || price) patch.lastPurchase = { site, price, at: FV.serverTimestamp() };
+                const expEl = m.querySelector('#inv-recv-exp');
+                if (expEl && expEl.value) patch.expiryDate = expEl.value;
                 try {
                     await db.collection('inventory').doc(it.id).set(patch, { merge: true });
                     logEvent(it, 'received', { qty, site, price });
@@ -639,6 +653,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="inv-row-meta">
                                 ${it.category ? `<span>${esc(it.category)}</span>` : ''}
                                 <span>${it.trackMode === 'fresh' ? '신선 관리' : '수량만'}</span>
+                                ${(() => { const e = C.expiryInfo(it, Date.now()); return e ? `<span class="inv-exp ${e.level}">${esc(e.label)}</span>` : ''; })()}
                                 <span>${it.purchaseType === 'search' ? '최저가 검색' : esc(it.purchaseSite || '구매처 미지정')}</span>
                             </span>
                         </span>
@@ -708,12 +723,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     <label><input type="radio" name="trackMode" value="count"${it.trackMode === 'count' ? ' checked' : ''}><span>수량만</span></label>
                     <label><input type="radio" name="trackMode" value="fresh"${it.trackMode === 'fresh' ? ' checked' : ''}><span>신선 관리</span></label>
                 </fieldset>
-                <p class="inv-hint">신선 관리는 점검 화면에 개봉 버튼과 개봉 후 경과일이 나옵니다. 야채, 고기, 손질한 재료에 쓰세요.</p>
+                <div class="inv-hint">
+                    <b>수량만</b>: 개수만 셉니다. 소스, 용기, 봉투처럼 잘 안 상하는 것.<br>
+                    <b>신선 관리</b>: 개수와 함께 유통기한, 개봉일을 관리합니다. 점검 화면에 유통기한과 [개봉] 버튼이 나오고, 유통기한이 2일 안으로 남으면 빨간색으로 강조됩니다. 야채, 고기, 손질한 재료에 쓰세요.
+                </div>
+                <div class="form-group" data-show="fresh"><label>유통기한 (가장 먼저 상하는 것 기준)</label><input name="expiryDate" type="date" value="${esc(it.expiryDate)}"></div>
                 <div class="form-group" data-show="fresh"><label>개봉 후 보관 기한 (일, 선택)</label><input name="shelfLifeDays" inputmode="numeric" value="${it.shelfLifeDays || ''}" placeholder="예: 3"></div>
                 <fieldset class="inv-seg"><legend>구매처</legend>
                     <label><input type="radio" name="purchaseType" value="fixed"${it.purchaseType === 'fixed' ? ' checked' : ''}><span>정해진 사이트</span></label>
                     <label><input type="radio" name="purchaseType" value="search"${it.purchaseType === 'search' ? ' checked' : ''}><span>그때그때 최저가</span></label>
                 </fieldset>
+                <div class="inv-hint">
+                    부족할 때 <b>주문 탭</b>에서 쓰입니다.<br>
+                    <b>정해진 사이트</b>: 같은 구매처 이름끼리 묶이고, 구매 링크를 넣으면 [사이트 열기] 버튼이 생깁니다. 예: 영칼.<br>
+                    <b>그때그때 최저가</b>: [쿠팡 검색] [네이버 검색] 버튼이 생겨 바로 가격을 비교할 수 있습니다. 예: 쌀.
+                </div>
                 <div class="form-group" data-show="fixed"><label>구매처 이름</label><input name="purchaseSite" value="${esc(it.purchaseSite)}" placeholder="예: 영칼"></div>
                 <div class="form-group" data-show="fixed"><label>구매 링크 (선택)</label><input name="purchaseUrl" type="url" value="${esc(it.purchaseUrl)}" placeholder="https://"></div>
                 <div class="form-group" data-show="search"><label>검색어 (선택, 비우면 이름으로 검색)</label><input name="searchKeyword" value="${esc(it.searchKeyword)}" placeholder="예: 쌀 20kg"></div>
@@ -762,6 +786,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     purchaseUrl: form.elements.purchaseUrl.value.trim(),
                     searchKeyword: form.elements.searchKeyword.value.trim(),
                     memo: form.elements.memo.value.trim(),
+                    expiryDate: form.elements.trackMode.value === 'fresh' ? form.elements.expiryDate.value : '',
                     orderState: it.orderState,
                     ...C.legacyFields(it.orderState, quantity, threshold),
                     updatedAt: FV.serverTimestamp(),

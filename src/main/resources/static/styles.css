@@ -2133,3 +2133,34 @@ input:focus, select:focus {
 }
 .inv-modal-content { text-align: left; }
 .inv-manage-toolbar .inv-ghost { min-height: 44px; color: var(--text-main); }
+
+/* 유통기한 */
+.inv-exp { font-weight: 700; }
+.inv-exp.ok { color: var(--text-muted); font-weight: 400; }
+.inv-exp.warn { color: var(--inv-amber); }
+.inv-exp.danger { color: #fff; background: var(--danger); padding: 1px 8px; border-radius: 10px; }
+.inv-row.is-expiring { border-left-color: var(--danger); background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.45); }
+.inv-row.is-expiring.is-confirmed { background: rgba(239, 68, 68, 0.1); }
+.inv-row.is-expiry-warn:not(.is-short) { border-left-color: var(--inv-amber); }
+.inv-exp-alert {
+    margin-bottom: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fecaca;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+.inv-howto {
+    margin: 0.5rem 0 0.25rem;
+    padding: 0.7rem 0.9rem 0.7rem 2rem;
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.6;
+}
+.inv-hint b { color: var(--text-main); font-weight: 600; }
+div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }

@@ -111,3 +111,26 @@ test('escapeHtml', () => {
   assert.strictEqual(C.escapeHtml(`<a href="x">'&`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;');
   assert.strictEqual(C.escapeHtml(undefined), '');
 });
+
+test('expiryInfo: D-day levels for fresh items', () => {
+  const now = new Date(2026, 11, 10, 15, 0).getTime(); // 2026-12-10 local
+  const mk = (expiryDate, trackMode = 'fresh') => C.normalizeItem({ id: 'x', name: 'x', trackMode, expiryDate });
+  assert.strictEqual(C.expiryInfo(mk(''), now), null);
+  assert.strictEqual(C.expiryInfo(mk('2026-12-11', 'count'), now), null);
+  assert.deepStrictEqual(C.expiryInfo(mk('2026-12-09'), now), { label: '유통기한 지남', level: 'danger', days: -1 });
+  assert.deepStrictEqual(C.expiryInfo(mk('2026-12-10'), now), { label: '유통기한 오늘', level: 'danger', days: 0 });
+  assert.deepStrictEqual(C.expiryInfo(mk('2026-12-12'), now), { label: '유통기한 D-2', level: 'danger', days: 2 });
+  assert.deepStrictEqual(C.expiryInfo(mk('2026-12-13'), now), { label: '유통기한 D-3', level: 'warn', days: 3 });
+  assert.deepStrictEqual(C.expiryInfo(mk('2026-12-20'), now), { label: '유통기한 12/20', level: 'ok', days: 10 });
+  assert.strictEqual(C.expiryInfo(mk('nonsense'), now), null);
+});
+
+test('countExpiring counts danger-level fresh items', () => {
+  const now = new Date(2026, 11, 10, 9, 0).getTime();
+  const items = [
+    { id: 'a', name: 'a', trackMode: 'fresh', expiryDate: '2026-12-11' },
+    { id: 'b', name: 'b', trackMode: 'fresh', expiryDate: '2026-12-30' },
+    { id: 'c', name: 'c', trackMode: 'count', expiryDate: '2026-12-01' },
+  ].map(C.normalizeItem);
+  assert.strictEqual(C.countExpiring(items, now), 1);
+});

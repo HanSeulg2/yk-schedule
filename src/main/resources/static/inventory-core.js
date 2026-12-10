@@ -43,6 +43,7 @@
             searchKeyword: r.searchKeyword || '',
             orderState,
             memo: r.memo || '',
+            expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(r.expiryDate || '') ? r.expiryDate : '',
         };
     }
 
@@ -129,6 +130,28 @@
         return { label: '미개봉', level: 'ok' };
     }
 
+    // 유통기한 임박 기준: 남은 날이 이 값 이하면 빨간색, 그 다음 날은 주황색
+    const EXPIRY_DANGER_DAYS = 2;
+
+    function expiryInfo(item, nowMs) {
+        if (!item || item.trackMode !== 'fresh' || !item.expiryDate) return null;
+        const [y, m, d] = item.expiryDate.split('-').map(Number);
+        const exp = new Date(y, m - 1, d).getTime();
+        if (!Number.isFinite(exp)) return null;
+        const days = Math.round((exp - startOfDay(nowMs)) / DAY);
+        let label;
+        if (days < 0) label = '유통기한 지남';
+        else if (days === 0) label = '유통기한 오늘';
+        else if (days <= EXPIRY_DANGER_DAYS + 1) label = `유통기한 D-${days}`;
+        else label = `유통기한 ${m}/${d}`;
+        const level = days <= EXPIRY_DANGER_DAYS ? 'danger' : (days === EXPIRY_DANGER_DAYS + 1 ? 'warn' : 'ok');
+        return { label, level, days };
+    }
+
+    function countExpiring(items, nowMs) {
+        return items.filter(it => { const e = expiryInfo(it, nowMs); return e && e.level === 'danger'; }).length;
+    }
+
     function searchUrls(keyword) {
         const q = encodeURIComponent(keyword || '');
         return {
@@ -173,7 +196,7 @@
 
     const api = {
         toMillis, escapeHtml, normalizeItem, legacyFields, groupForCheck,
-        computeCheckResult, freshInfo, searchUrls, groupForOrder, receivePatch,
+        computeCheckResult, freshInfo, expiryInfo, countExpiring, searchUrls, groupForOrder, receivePatch,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.YKInvCore = api;

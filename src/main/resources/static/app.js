@@ -3115,8 +3115,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         {
                             label: '기본 급여',
                             data: dataBase,
-                            backgroundColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(99, 102, 241, 0.8)' : 'rgba(255, 255, 255, 0.2)'),
-                            borderColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(99, 102, 241, 1)' : 'rgba(255, 255, 255, 0.4)'),
+                            backgroundColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(243, 198, 81, 0.8)' : 'rgba(255, 255, 255, 0.2)'),
+                            borderColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(243, 198, 81, 1)' : 'rgba(255, 255, 255, 0.4)'),
                             borderWidth: 1,
                             borderRadius: dataAllowance.map(a => a > 0 ? 0 : 6)
                         },
@@ -3332,8 +3332,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 div.className = 'payslip-daily-item';
                 div.innerHTML = `
                     <div class="payslip-daily-left">
-                        <div class="payslip-date-badge" style="background: rgba(99,102,241,0.1);">
-                            <span class="day" style="color:#818cf8; font-size: 0.9rem;">${w.weekNo}주</span>
+                        <div class="payslip-date-badge" style="background: color-mix(in srgb, var(--hl) 10%, transparent);">
+                            <span class="day" style="color:#f3c651; font-size: 0.9rem;">${w.weekNo}주</span>
                         </div>
                         <div class="payslip-time-info">
                             <span class="time">총 ${w.hours.toFixed(1)}시간 근무</span>

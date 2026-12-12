@@ -6,16 +6,16 @@
     <title>YK Schedule</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
     <!-- Cache busting parameter -->
-    <link rel="stylesheet" href="styles.css?v=1.53">
+    <link rel="stylesheet" href="styles.css?v=1.54">
     
     <!-- PWA Settings -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#0f1f1c">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="YK Schedule">
@@ -34,7 +34,7 @@
         <header class="glass-panel">
             <div class="header-content">
                 <h1>YK Schedule</h1>
-                <p class="subtitle">근무자 일정 관리 시스템</p>
+                <p class="subtitle">영칼로리포케 부산경성대부경대점</p>
             </div>
             <div style="display: flex; align-items: center; gap: 1rem;">
                 <div class="header-date" id="current-date"></div>
@@ -64,14 +64,14 @@
                             <h3 style="margin: 0; color: white;">메뉴</h3>
                             <button id="close-sidebar-btn" style="background: transparent; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer;">&times;</button>
                         </div>
-                        <button id="view-daily-btn" class="btn primary btn-sm active">일간 타임라인</button>
-                        <button id="view-weekly-btn" class="btn btn-sm">주간 표</button>
-                        <button id="view-monthly-btn" class="btn btn-sm">월간 달력</button>
-                        <button id="view-my-salary-btn" class="btn btn-sm" style="color: #fbbf24; border-color: rgba(251, 191, 36, 0.3);">💰 내 급여 조회</button>
-                        <button id="view-inventory-btn" class="btn btn-sm">📦 재고 관리</button>
-                        <button id="view-rules-btn" class="btn btn-sm ml-2">📖 매장 매뉴얼</button>
-                        <button id="view-handover-btn" class="btn btn-sm ml-2">📝 인수인계</button>
-                        <button id="view-salary-btn" class="btn outline-light btn-sm ml-2">관리자 🔒</button>
+                        <button id="view-daily-btn" class="btn primary btn-sm active">일간</button>
+                        <button id="view-weekly-btn" class="btn btn-sm">주간</button>
+                        <button id="view-monthly-btn" class="btn btn-sm">월간</button>
+                        <button id="view-my-salary-btn" class="btn btn-sm">내 급여</button>
+                        <button id="view-inventory-btn" class="btn btn-sm">재고</button>
+                        <button id="view-rules-btn" class="btn btn-sm ml-2">매뉴얼</button>
+                        <button id="view-handover-btn" class="btn btn-sm ml-2">인수인계</button>
+                        <button id="view-salary-btn" class="btn btn-sm ml-2">관리자</button>
                         <button id="clear-schedules-btn" class="btn outline-danger btn-sm ml-4" title="현재 날짜/뷰의 데이터 초기화" style="display: none !important;">초기화</button>
                     </div>
                 </div>
@@ -82,7 +82,7 @@
                     <div class="timeline-grid" id="timeline-grid"></div>
                     <div id="mobile-daily-list" class="mobile-daily-list"></div>
                     <div id="daily-timeline-handover-container" style="margin-top: 3rem; padding-top: 1.5rem; border-top: 1px dashed rgba(255,255,255,0.2);">
-                        <h4 style="color: white; margin-bottom: 1rem;">📝 인수인계 (오늘의 항목 및 미확인 항목)</h4>
+                        <h4 style="color: white; margin-bottom: 1rem;">인수인계 (오늘의 항목 및 미확인 항목)</h4>
                         <div id="daily-handover-list"></div>
                     </div>
                 </div>
@@ -265,8 +265,7 @@
 
                     <!-- 통계 위젯 -->
                     <div id="salary-stats-widget" style="display: none; background: linear-gradient(135deg, rgba(255,255,255,0.05), rgba(255,255,255,0.01)); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 1.5rem; margin-top: 2rem; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
-                        <h4 style="margin: 0 0 1rem 0; color: white; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
-                            📊 알바생 급여 지출 통계 현황
+                        <h4 style="margin: 0 0 1rem 0; color: white; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">알바생 급여 지출 통계 현황
                         </h4>
                         <div class="stats-summary-flex">
                             <div>
@@ -315,19 +314,19 @@
                 <!-- 매장 매뉴얼 뷰 -->
                 <div class="timeline-wrapper" id="view-container-rules" style="display: none; padding: 1.5rem;">
                     <div style="background: rgba(0,0,0,0.2); padding: 1.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
-                        <h3 style="color: white; margin: 0 0 1rem 0;">📖 매장 매뉴얼</h3>
+                        <h3 style="color: white; margin: 0 0 1rem 0;">매장 매뉴얼</h3>
                         <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: -0.5rem; margin-bottom: 1.5rem;">모든 근무자가 반드시 숙지하고 지켜야 할 매뉴얼입니다.</p>
                         
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
-                            <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--primary); padding: 1.5rem; border-radius: 8px;">
-                                <h4 style="color: var(--primary); margin: 0 0 1rem 0; font-size: 1.1rem; border-bottom: 1px dashed rgba(255,255,255,0.2); padding-bottom: 0.5rem;">📜 기본 규칙</h4>
+                            <div class="manual-card">
+                                <h4 class="manual-card-title">기본 규칙</h4>
                                 <div id="handover-rules-display" style="font-size: 1rem; line-height: 1.6; color: white; white-space: pre-wrap;">
                                     로딩 중...
                                 </div>
                             </div>
 
-                            <div style="background: rgba(0,0,0,0.3); border: 1px solid #10b981; padding: 1.5rem; border-radius: 8px;">
-                                <h4 style="color: #10b981; margin: 0 0 1rem 0; font-size: 1.1rem; border-bottom: 1px dashed rgba(255,255,255,0.2); padding-bottom: 0.5rem;">📌 마감 청소 안내</h4>
+                            <div class="manual-card">
+                                <h4 class="manual-card-title">마감 청소 안내</h4>
                                 <div id="handover-closing-display" style="font-size: 1rem; line-height: 1.6; color: white; white-space: pre-wrap;">
                                     로딩 중...
                                 </div>
@@ -339,7 +338,7 @@
                 <!-- 인수인계 뷰 -->
                 <div class="timeline-wrapper" id="view-container-handover" style="display: none; padding: 1.5rem;">
                     <div style="background: rgba(0,0,0,0.2); padding: 1.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
-                        <h3 style="color: white; margin: 0 0 1rem 0;">📝 인수인계 장부</h3>
+                        <h3 style="color: white; margin: 0 0 1rem 0;">인수인계 장부</h3>
                         <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: -0.5rem; margin-bottom: 1.5rem;">다음 근무자나 교대 근무자에게 꼭 전달해야 할 사항을 기록하고 확인합니다.</p>
                         
                         <div style="background: rgba(255,255,255,0.05); padding: 1.2rem; border-radius: 8px; margin-bottom: 2rem;">
@@ -418,7 +417,7 @@
     <!-- 비밀번호 확인 모달 -->
     <div id="password-modal" class="modal-overlay" style="display: none; z-index: 999;">
         <div class="modal-content glass-panel">
-            <h3>🔒 관리자</h3>
+            <h3>관리자</h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">비밀번호를 입력해 주세요.</p>
             <input type="password" id="salary-password-input" placeholder="비밀번호 4자리" maxlength="4" style="text-align: center; letter-spacing: 0.5rem; font-size: 1.2rem; padding: 0.8rem; width: 100%; border-radius: 8px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white;">
             <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
@@ -431,7 +430,7 @@
     <!-- 내 급여 조회 인증 모달 -->
     <div id="my-salary-auth-modal" class="modal-overlay" style="display: none; z-index: 999;">
         <div class="modal-content glass-panel" style="max-width: 320px;">
-            <h3>💰 내 급여 조회</h3>
+            <h3>내 급여 조회</h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">본인 이름과 비밀번호를 입력하세요.</p>
             <div class="form-group">
                 <label>이름</label>
@@ -518,7 +517,7 @@
     <!-- 비밀번호 변경 모달 -->
     <div id="change-password-modal" class="modal-overlay" style="display: none;">
         <div class="modal-content glass-panel">
-            <h3>🔑 비밀번호 변경</h3>
+            <h3>비밀번호 변경</h3>
             <input type="password" id="current-pw-input" placeholder="현재 비밀번호" maxlength="4" style="margin-top: 1rem; text-align: center; letter-spacing: 0.5rem; font-size: 1.1rem; padding: 0.6rem;">
             <input type="password" id="new-pw-input" placeholder="새 비밀번호 (4자리)" maxlength="4" style="text-align: center; letter-spacing: 0.5rem; font-size: 1.1rem; padding: 0.6rem;">
             <input type="password" id="confirm-new-pw-input" placeholder="새 비밀번호 확인" maxlength="4" style="text-align: center; letter-spacing: 0.5rem; font-size: 1.1rem; padding: 0.6rem;">
@@ -532,7 +531,7 @@
     <!-- 기본 시급 변경 모달 -->
     <div id="default-wage-modal" class="modal-overlay" style="display: none;">
         <div class="modal-content glass-panel" style="max-width: 320px; text-align: center;">
-            <h3 style="margin-top: 0; margin-bottom: 0.5rem;">💰 기본 시급 설정</h3>
+            <h3 style="margin-top: 0; margin-bottom: 0.5rem;">기본 시급 설정</h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">새로운 기본 시급을 숫자로 입력하세요.</p>
             <input type="number" id="default-wage-input" placeholder="예: 10320" style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--panel-border); background: var(--bg-color); color: white; font-size: 1.1rem; text-align: center; margin-bottom: 1.5rem;">
             <div style="display: flex; gap: 0.5rem;">
@@ -545,21 +544,21 @@
     <!-- 상세 급여 명세서 모달 -->
     <div id="payslip-modal" class="modal-overlay" style="display: none; z-index: 10001;">
         <!-- 새로운 명세서 카드 스타일 적용 -->
-        <div class="modal-content payslip-card" style="max-width: 480px; width: 90%; background: #1e293b; padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px;">
+        <div class="modal-content payslip-card" style="max-width: 480px; width: 90%; background: var(--surface-1); padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px;">
             <!-- 상단 타이틀 바 -->
             <div style="background: rgba(0,0,0,0.2); padding: 1.2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.05);">
                 <h3 id="payslip-title" style="margin: 0; font-size: 1.1rem; color: white;">급여 명세서</h3>
-                <button id="close-payslip-btn" class="btn text" style="color:#94a3b8; font-size: 1.2rem; padding: 0; line-height: 1;">&times;</button>
+                <button id="close-payslip-btn" class="btn text" style="color:var(--ink-muted); font-size: 1.2rem; padding: 0; line-height: 1;">&times;</button>
             </div>
             
             <div class="payslip-body" style="padding: 1.5rem; max-height: 70vh; overflow-y: auto;">
                 <!-- 급여 총액 부분 -->
                 <div class="payslip-header" style="text-align: center; margin-bottom: 1.5rem;">
                     <div style="margin-bottom: 0.8rem;">
-                        <label style="position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(99,102,241,0.4); border-radius: 20px; padding: 0.5rem 1rem; cursor: pointer; transition: all 0.2s;">
+                        <label style="position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: color-mix(in srgb, var(--hl) 15%, transparent); border: 1px solid color-mix(in srgb, var(--hl) 40%, transparent); border-radius: 20px; padding: 0.5rem 1rem; cursor: pointer; transition: all 0.2s;">
                             <span style="font-size: 1.1rem; line-height: 1;">📅</span>
-                            <span id="payslip-month-label" style="color: #818cf8; font-size: 1rem; font-weight: 700; font-family: inherit;"></span>
-                            <span style="font-size: 0.8rem; color: #818cf8; line-height: 1;">▼</span>
+                            <span id="payslip-month-label" style="color: #f3c651; font-size: 1rem; font-weight: 700; font-family: inherit;"></span>
+                            <span style="font-size: 0.8rem; color: #f3c651; line-height: 1;">▼</span>
                             <input type="month" id="payslip-month-selector" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;">
                         </label>
                     </div>
@@ -834,9 +833,9 @@
             <div style="width: 40px; height: 5px; background: rgba(255,255,255,0.2); border-radius: 10px; position: absolute; top: 12px; left: 50%; transform: translateX(-50%);"></div>
             <h3 style="text-align: left; margin-top: 0; margin-bottom: 1.5rem;">더보기</h3>
             <div style="display: flex; flex-direction: column; gap: 0.8rem;">
-                <button id="nav-more-inventory" class="btn outline-light" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">📦</span> 재고 관리</button>
-                <button id="nav-more-rules" class="btn outline-light" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">📖</span> 매장 매뉴얼</button>
-                <button id="nav-more-admin" class="btn primary" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">🔒</span> 관리자 모드</button>
+                <button id="nav-more-inventory" class="btn outline-light more-menu-btn"><span class="more-menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg></span>재고 관리</button>
+                <button id="nav-more-rules" class="btn outline-light more-menu-btn"><span class="more-menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg></span>매장 매뉴얼</button>
+                <button id="nav-more-admin" class="btn outline-light more-menu-btn"><span class="more-menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg></span>관리자 모드</button>
             </div>
         </div>
     </div>
@@ -844,19 +843,19 @@
     <!-- 모바일 하단 네비게이션 바 -->
     <nav class="mobile-bottom-nav" style="display: none;">
         <div class="nav-item active" data-target="home">
-            <span class="nav-icon">📅</span>
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h3"/></svg></span>
             <span class="nav-label">스케줄</span>
         </div>
         <div class="nav-item" data-target="handover">
-            <span class="nav-icon">📝</span>
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5V20a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M9 11h6M9 15h6"/></svg></span>
             <span class="nav-label">인수인계</span>
         </div>
         <div class="nav-item" data-target="salary">
-            <span class="nav-icon">💰</span>
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M7.5 9l1.7 6 1.8-5h2l1.8 5 1.7-6M7 12h10"/></svg></span>
             <span class="nav-label">내 급여</span>
         </div>
         <div class="nav-item" data-target="more">
-            <span class="nav-icon">☰</span>
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></span>
             <span class="nav-label">더보기</span>
         </div>
     </nav>
@@ -867,7 +866,7 @@
     <!-- SheetJS for Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <!-- App Script -->
-    <script src="app.js?v=1.69"></script>
+    <script src="app.js?v=1.70"></script>
     <script src="inventory-core.js?v=1.2"></script>
     <script src="inventory.js?v=1.3"></script>
     

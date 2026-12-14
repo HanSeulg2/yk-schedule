@@ -106,7 +106,8 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     await page.locator('[data-act="add-prep"]').click();
     await page.waitForSelector('#inv-quick-form [name="name"]');
     await page.fill('#inv-quick-form [name="name"]', '와사비 마요');
-    await page.selectOption('#inv-quick-form [name="location"]', '준비 재료');
+    await page.selectOption('#inv-quick-form [name="location"]', '__new__');
+    await page.fill('#inv-quick-form [name="newLocation"]', '토핑 냉장고');
     await page.locator('#inv-quick-form .inv-seg label:has-text("조리 완료")').click();
     await page.fill('#inv-quick-slots .inv-slot-edit-row:nth-child(1) [data-f="name"]', '1/6 밧드');
     await page.click('#inv-quick-slot-add');
@@ -116,7 +117,8 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     await page.locator('#inv-quick-form button[type="submit"]').click();
     await page.waitForTimeout(200);
     const wasabi = Object.values(await store(page, 'inventory')).find(i => i.name === '와사비 마요');
-    assert.ok(wasabi && wasabi.measure === 'level' && wasabi.stage === 'ready' && wasabi.location === '준비 재료');
+    assert.ok(wasabi && wasabi.measure === 'level' && wasabi.stage === 'ready' && wasabi.location === '토핑 냉장고');
+    assert.deepStrictEqual((await store(page, 'settings', 'inventoryConfig')).locations, ['냉장고', '준비 재료', '토핑 냉장고'], 'new location saved to settings');
     assert.deepStrictEqual(wasabi.slots.map(x => [x.name, x.spare]), [['1/6 밧드', false], ['1/9 밧드 · 여분', true]]);
     // 원래대로 되돌리기 (아래 검증을 위해)
     await page.evaluate(() => { const F = window.__fake; const id = Object.keys(F.store.inventory).find(k => F.store.inventory[k].name === '와사비 마요'); delete F.store.inventory[id]; F.write('inventory', 'onion', { measure: 'count' }); });
@@ -225,6 +227,24 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     assert.strictEqual(added.measure, 'level');
     assert.strictEqual(added.stage, 'prep');
     assert.deepStrictEqual(added.slots.map(s => [s.name, s.spare, s.minLevel]), [['1/6 밧드', false, 1], ['1/9 밧드 · 포케 냉장고', true, 0]]);
+
+    // 위치·점검 설정: [추가]를 안 누르고 저장해도 입력한 위치가 저장된다
+    await page.click('#inv-settings-btn');
+    await page.waitForSelector('#inv-set-loc');
+    await page.fill('#inv-set-loc', '포케 냉장고');
+    await page.click('#inv-set-save');
+    await page.waitForTimeout(150);
+    assert.ok((await store(page, 'settings', 'inventoryConfig')).locations.includes('포케 냉장고'));
+    // 품목 관리 편집에서도 새 위치 바로 추가
+    await page.locator('.inv-manage-row[data-id="soba"]').click();
+    await page.waitForSelector('#inv-edit-form');
+    await page.selectOption('#inv-edit-form [name="location"]', '__new__');
+    assert.ok(await page.locator('#inv-edit-form [name="newLocation"]').isVisible());
+    await page.fill('#inv-edit-form [name="newLocation"]', '면 냉장고');
+    await page.locator('#inv-edit-form button[type="submit"]').click();
+    await page.waitForTimeout(200);
+    assert.strictEqual((await store(page, 'inventory', 'soba')).location, '면 냉장고');
+    assert.ok((await store(page, 'settings', 'inventoryConfig')).locations.includes('면 냉장고'));
 
     await browser.close();
     server.close();

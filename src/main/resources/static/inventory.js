@@ -941,6 +941,39 @@ document.addEventListener('DOMContentLoaded', () => {
         return opts.join('');
     }
 
+    // ---------- 보관 위치: 고르거나 그 자리에서 새로 추가 ----------
+    const NEW_LOC = '__new__';
+    function locationField(current, label) {
+        return `<div class="form-group inv-loc-field"><label>${label}</label>
+            <select name="location">${optionList(state.config.locations, current, '위치 없음')}<option value="${NEW_LOC}">+ 새 위치 추가</option></select>
+            <input name="newLocation" placeholder="예: 토핑 냉장고, 포케 냉장고" hidden aria-label="새 위치 이름">
+        </div>`;
+    }
+    function wireLocationField(form) {
+        const sel = form.elements.location;
+        const input = form.elements.newLocation;
+        if (!sel || !input) return;
+        sel.addEventListener('change', () => {
+            const on = sel.value === NEW_LOC;
+            input.hidden = !on;
+            if (on) setTimeout(() => input.focus(), 0);
+        });
+    }
+    // 새 위치면 설정(점검 순서 목록)에도 저장하고 그 이름을 돌려준다
+    async function resolveLocation(form) {
+        const sel = form.elements.location;
+        if (!sel) return '';
+        if (sel.value !== NEW_LOC) return sel.value;
+        const name = (form.elements.newLocation.value || '').trim();
+        if (!name) return '';
+        if (!state.config.locations.includes(name)) {
+            await db.collection('settings').doc('inventoryConfig').set({
+                locations: FV.arrayUnion(name), checksPerDay: state.config.checksPerDay,
+            }, { merge: true });
+        }
+        return name;
+    }
+
     // ---------- 칸 편집 (품목 관리 · 점검 탭 공용) ----------
     function mountSlotEditor(slotBox, addBtn, initial) {
         const slots = initial && initial.length ? initial.map(x => ({ ...x })) : [{ id: C.newSlotId(), name: '', spare: false, minLevel: 1, level: 0, madeAt: null }];
@@ -998,13 +1031,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function openQuickSetup(item) {
         const isNew = !item;
         const it = item || C.normalizeItem({ name: '', measure: 'level', stage: 'prep', location: '' });
-        const locs = state.config.locations;
         const startMeasure = isNew ? 'level' : it.measure;
         openModal(`
             <h3 class="inv-modal-title">${isNew ? '준비 재료 추가' : `${esc(it.name)} 설정`}</h3>
             <form id="inv-quick-form" class="inv-form" autocomplete="off">
                 ${isNew ? `<div class="form-group"><label>이름</label><input name="name" required placeholder="예: 스리라차 양배추, 조리된 파스타면"></div>
-                <div class="form-group"><label>점검 위치</label><select name="location">${optionList(locs, '', '위치 없음')}</select></div>` : ''}
+` : ''}
+                ${locationField(isNew ? '' : it.location, '점검 위치 (보관 위치)')}
                 <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
                     ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
                 </fieldset>
@@ -1025,6 +1058,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </form>`, (m) => {
             const form = m.querySelector('#inv-quick-form');
+            wireLocationField(form);
             const ed = mountSlotEditor(form.querySelector('#inv-quick-slots'), form.querySelector('#inv-quick-slot-add'), it.measure === 'level' ? it.slots : null);
             const sync = () => {
                 const ms = form.elements.measure.value;
@@ -1043,6 +1077,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const threshold = Math.max(0, parseInt(String(form.elements.threshold.value).replace(/[^0-9]/g, ''), 10) || 0);
                 const stage = form.elements.stage.value || '';
                 const payload = { measure, stage, updatedAt: FV.serverTimestamp() };
+                try { payload.location = await resolveLocation(form); } catch (e) { console.error(e); toast('새 위치를 저장하지 못했습니다.', 'error'); return; }
                 if (measure === 'level') {
                     payload.slots = slotsPayload(slots);
                     payload.trackMode = 'count';
@@ -1055,7 +1090,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     if (isNew) {
                         Object.assign(payload, {
-                            name, location: form.elements.location.value, category: '', unit: '', memo: '',
+                            name, category: '', unit: '', memo: '',
                             quantity: 0, threshold: measure === 'level' ? 0 : threshold, orderState: 'none',
                             ...C.legacyFields('none', 0, 0), purchaseType: 'fixed', createdAt: FV.serverTimestamp(),
                         });
@@ -1088,7 +1123,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="form-group"><label>이름</label><input name="name" value="${esc(it.name)}" required placeholder="예: 양파, 치킨스톡, 배달봉투(중)"></div>
                 <div class="inv-form-2">
                     <div class="form-group"><label>분류</label><select name="category">${optionList(state.categories, it.category, '분류 없음')}</select></div>
-                    <div class="form-group"><label>보관 위치</label><select name="location">${optionList(state.config.locations, it.location, '위치 없음')}</select></div>
+                    ${locationField(it.location, '보관 위치')}
                 </div>
                 <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
                     ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
@@ -1146,6 +1181,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </form>`, (m) => {
             const form = m.querySelector('#inv-edit-form');
+            wireLocationField(form);
             const slotEd = mountSlotEditor(form.querySelector('#inv-slot-edit'), form.querySelector('#inv-slot-add'), it.slots);
             const readSlots = slotEd.read;
             const syncVisibility = () => {
@@ -1179,7 +1215,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ...(measure === 'level' ? { slots: slotsPayload(slots) } : {}),
                     name,
                     category: form.elements.category.value,
-                    location: form.elements.location.value,
+                    location: await resolveLocation(form),
                     unit: form.elements.unit.value.trim(),
                     quantity, threshold,
                     trackMode: measure === 'level' ? 'count' : form.elements.trackMode.value,
@@ -1291,6 +1327,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }));
             m.querySelector('#inv-set-save').addEventListener('click', async () => {
                 const per = parseInt(m.querySelector('#inv-set-per').value, 10) === 2 ? 2 : 1;
+                // [추가]를 안 누르고 바로 저장해도 입력한 위치를 넣는다
+                const typed = m.querySelector('#inv-set-loc').value.trim();
+                if (typed && !locs.includes(typed)) locs.push(typed);
                 try {
                     await db.collection('settings').doc('inventoryConfig').set({ checksPerDay: per, locations: locs }, { merge: true });
                     closeModal();

@@ -152,6 +152,7 @@ async function openInventory(page) {
     assert.strictEqual(checks[0].checkerName, '박준호');
     assert.strictEqual(checks[0].round, 1);
     assert.deepStrictEqual(Object.keys(checks[0].counts).sort(), ['chicken', 'garlic', 'onion']);
+    await page.waitForFunction(() => document.getElementById('inv-order-badge').textContent === '2', null, { timeout: 2000 }).catch(() => {});
     assert.strictEqual(await page.locator('#inv-order-badge').innerText(), '2');
     assert.ok((await page.locator('.inv-round').innerText()).includes('1/2'));
     await page.evaluate(() => window.scrollTo(0, 0));

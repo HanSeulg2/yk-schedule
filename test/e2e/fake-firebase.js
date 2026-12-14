@@ -95,6 +95,7 @@
     };
     const firestore = () => db;
     firestore.FieldValue = { serverTimestamp: () => SENTINEL.ts, arrayUnion: (...v) => SENTINEL.union(v), arrayRemove: (...v) => SENTINEL.remove(v) };
+    firestore.Timestamp = { now: () => new Ts(Date.now()) };
     window.firebase = { initializeApp: () => ({}), firestore };
     window.__fake = {
         store, Ts,

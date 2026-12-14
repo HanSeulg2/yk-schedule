@@ -1709,7 +1709,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-weight: 600; font-size: 0.95rem; color: ${!isChecked ? 'var(--danger)' : 'white'};">${item.empName} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${timeStr})</span></span>
                 </div>
-                <div style="background: rgba(0,0,0,0.3); padding: 0.8rem; border-radius: 4px; border-left: 2px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.85rem;">${item.content}</div>
+                <div style="background: rgba(0,0,0,0.3); padding: 0.8rem; border-radius: 4px; border-left: 2px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.85rem;">${handoverBodyHtml(item)}</div>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.3rem;">
                     ${checkedByStr}
                     <button class="btn ${!isChecked ? 'primary' : 'outline-light'} btn-sm" onclick="checkHandover('${item.id}')" style="font-size: 0.75rem; padding: 2px 8px;">✅ 확인</button>
@@ -1719,6 +1719,28 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         dailyHandoverList.appendChild(cardsContainer);
     }
+
+    // 재고 점검에서 올린 "만들어 주세요" 인수인계: 재료별 [만들었음] 버튼
+    function handoverBodyHtml(item) {
+        if (!Array.isArray(item.makeItems) || !item.makeItems.length) return item.content;
+        const made = item.made || {};
+        const rows = item.makeItems.map(e => {
+            const key = `${e.itemId}|${e.slotId || ''}`;
+            const done = made[key];
+            const title = e.slotName ? `${e.name} · ${e.slotName}` : e.name;
+            let at = '';
+            if (done && done.at && done.at.toDate) { const d = done.at.toDate(); at = ` ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+            return `<div class="ho-make-row">
+                <span class="ho-make-text"><span>${escHtml(title)}</span><span class="ho-make-sub">점검 때 ${escHtml(e.levelText || '')}</span></span>
+                ${done ? `<span class="ho-make-done">✓ ${escHtml(done.by || '')}${at}</span>`
+                       : `<button type="button" class="btn outline-light btn-sm" data-item="${escHtml(e.itemId)}" data-slot="${escHtml(e.slotId || '')}" onclick="ykHandoverMade(this)">만들었음</button>`}
+            </div>`;
+        }).join('');
+        return `<div class="ho-make"><div class="ho-make-title">만들어 주세요 <span class="inv-chip">재고 점검</span></div>${rows}</div>`;
+    }
+    window.ykHandoverMade = function (btn) {
+        if (window.ykInventory && window.ykInventory.made) window.ykInventory.made(btn.dataset.item, btn.dataset.slot);
+    };
 
     function renderHandovers() {
         if (!handoverListContainer) return;
@@ -1796,7 +1818,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button class="btn outline-danger btn-sm" onclick="deleteHandover('${item.id}')" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">삭제</button>
                     </div>
                     
-                    <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 6px; border-left: 3px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5;">${item.content}</div>
+                    <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 6px; border-left: 3px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5;">${handoverBodyHtml(item)}</div>
                     
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem;">
                         ${checkedByStr}

@@ -144,3 +144,99 @@ test('countExpiring counts danger-level fresh items', () => {
   ].map(C.normalizeItem);
   assert.strictEqual(C.countExpiring(items, now), 1);
 });
+
+// ---------- 준비 재료 잔량 (level) ----------
+const salmon = () => C.normalizeItem({
+  id: 'sal', name: '연어', measure: 'level', stage: 'prep', quantity: 0, threshold: 0,
+  slots: [
+    { id: 's1', name: '해동·염지', level: 2 },
+    { id: 's2', name: '손질 (밧드)', level: 4, minLevel: 1 },
+  ],
+});
+const cabbage = () => C.normalizeItem({
+  id: 'cab', name: '스리라차 양배추', measure: 'level', stage: 'prep',
+  slots: [
+    { id: 'm', name: '1/2 밧드 · 냉장고', level: 3 },
+    { id: 'x', name: '1/6 밧드 · 포케 냉장고', spare: true, level: 0 },
+  ],
+});
+const pasta = () => C.normalizeItem({ id: 'pas', name: '조리된 파스타면', measure: 'level', stage: 'ready', slots: [{ id: 'a', name: '통', level: 0 }] });
+
+test('normalizeItem: measure/stage/slots defaults', () => {
+  const a = C.normalizeItem({ id: 'a', name: 'x' });
+  assert.strictEqual(a.measure, 'count');
+  assert.strictEqual(a.stage, '');
+  assert.deepStrictEqual(a.slots, []);
+  const s = salmon();
+  assert.strictEqual(s.measure, 'level');
+  assert.strictEqual(s.slots[0].minLevel, 1, 'main slot default = ¼ 이하');
+  assert.strictEqual(s.slots[0].spare, false);
+  const c = cabbage();
+  assert.strictEqual(c.slots[1].minLevel, 0, 'spare default = 없으면');
+  const bad = C.normalizeItem({ id: 'b', name: 'y', measure: 'level', slots: [{ name: 'z', level: 9, minLevel: -3 }] });
+  assert.strictEqual(bad.slots[0].level, 4);
+  assert.strictEqual(bad.slots[0].minLevel, 0);
+  assert.ok(bad.slots[0].id, 'slot gets id');
+  assert.strictEqual(C.normalizeItem({ id: 'c', name: 'q', measure: 'level' }).slots.length, 1, 'level item has at least one slot');
+});
+
+test('levelLabel', () => {
+  assert.deepStrictEqual([0, 1, 2, 3, 4].map(C.levelLabel), ['없음', '¼', '½', '¾', '가득']);
+});
+
+test('makeList: level slots at/below trigger and short in-house count items', () => {
+  const cnt = C.normalizeItem({ id: 'soba', name: '메밀면', stage: 'ready', quantity: 1, threshold: 3 });
+  const bought = C.normalizeItem({ id: 'on', name: '양파', stage: 'raw', quantity: 0, threshold: 3 });
+  const list = C.makeList([salmon(), cabbage(), pasta(), cnt, bought]);
+  const keys = list.map(e => e.itemId + '|' + (e.slotId || '')).sort();
+  assert.deepStrictEqual(keys, ['cab|x', 'pas|a', 'soba|']);
+  assert.strictEqual(list.find(e => e.itemId === 'cab').spare, true);
+  assert.strictEqual(list.find(e => e.itemId === 'soba').levelText, '1/3');
+});
+
+test('computeCheckResult: level items save levels, never go to order list', () => {
+  const items = [salmon(), cabbage(), pasta(), C.normalizeItem({ id: 'soba', name: '메밀면', stage: 'ready', quantity: 5, threshold: 3 })];
+  const draft = {
+    sal: { levels: { s2: 1 }, confirmed: true },
+    pas: { levels: { a: 0 }, confirmed: true },
+    soba: { qty: 1, confirmed: true },
+  };
+  const r = C.computeCheckResult(items, draft);
+  assert.deepStrictEqual(r.shortageIds, [], 'in-house items not ordered');
+  assert.strictEqual(r.unconfirmed, 1);
+  const sal = r.updates.find(u => u.id === 'sal');
+  assert.deepStrictEqual(sal.levelsBefore, { s1: 2, s2: 4 });
+  assert.deepStrictEqual(sal.levelsAfter, { s1: 2, s2: 1 });
+  assert.deepStrictEqual(sal.slots.map(s => s.level), [2, 1]);
+  // 조리 완료 → 인수인계 추천
+  assert.deepStrictEqual(r.handoverSuggest.map(e => e.itemId + '|' + (e.slotId || '')), ['pas|a', 'soba|']);
+});
+
+test('applyMade fills slot and stamps madeAt', () => {
+  const s = salmon();
+  const slots = C.applyMade(s, 's1', 'NOW');
+  assert.strictEqual(slots[0].level, 4);
+  assert.strictEqual(slots[0].madeAt, 'NOW');
+  assert.strictEqual(slots[1].level, 4);
+  assert.notStrictEqual(slots, s.slots);
+});
+
+test('filterNewSuggestions skips ones already open in unchecked handovers', () => {
+  const sug = [{ itemId: 'pas', slotId: 'a' }, { itemId: 'soba', slotId: '' }];
+  const open = [
+    { checkedBy: [], makeItems: [{ itemId: 'pas', slotId: 'a' }], made: {} },
+    { checkedBy: ['김'], makeItems: [{ itemId: 'soba', slotId: '' }] },
+  ];
+  assert.deepStrictEqual(C.filterNewSuggestions(sug, open).map(e => e.itemId), ['soba']);
+  const madeAlready = [{ checkedBy: [], makeItems: [{ itemId: 'pas', slotId: 'a' }], made: { 'pas|a': { by: 'x' } } }];
+  assert.strictEqual(C.filterNewSuggestions(sug, madeAlready).length, 2);
+});
+
+test('slotAgeInfo uses madeAt and shelfLifeDays', () => {
+  const now = new Date(2026, 11, 14, 12).getTime();
+  const it = C.normalizeItem({ id: 'z', name: 'z', measure: 'level', shelfLifeDays: 2, slots: [{ id: 'a', name: 'a', level: 2, madeAt: ts(now - 2 * DAY) }] });
+  const info = C.slotAgeInfo(it, it.slots[0], now);
+  assert.strictEqual(info.label, '만든 지 3일째');
+  assert.strictEqual(info.level, 'danger');
+  assert.strictEqual(C.slotAgeInfo(it, { madeAt: null }, now), null);
+});

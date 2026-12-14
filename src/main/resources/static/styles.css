@@ -2424,3 +2424,14 @@ div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
 }
 .inv-slot-del:disabled { opacity: 0.35; cursor: default; }
 .inv-spare-toggle input { margin: 0; }
+/* 점검 탭에서 바로 설정 */
+.inv-setup-btn {
+    margin-left: 0.45rem; padding: 2px 8px; min-height: 26px; border: 1px solid var(--inv-line); border-radius: 6px;
+    background: transparent; color: var(--text-muted); font: inherit; font-size: 0.72rem; font-weight: 400; cursor: pointer; vertical-align: 2px;
+}
+.inv-row-meta .inv-setup-btn { margin-left: 0; vertical-align: 0; }
+.inv-add-prep {
+    width: 100%; min-height: 48px; margin-top: 0.5rem; border: 1px dashed var(--inv-line); border-radius: 10px;
+    background: transparent; color: var(--text-main); font: inherit; font-weight: 600; cursor: pointer;
+}
+.inv-add-prep-hint { margin: 0.4rem 0.2rem 0; }

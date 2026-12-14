@@ -86,8 +86,41 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     assert.strictEqual(await page.locator('.inv-row[data-id="soba"] .inv-flag.short').innerText(), '만들기');
     await page.locator('.inv-row[data-id="cabbage"] [data-act="confirm"]').click();
     assert.strictEqual(await page.locator('.inv-progress-text').innerText(), '4 / 5 확인');
+    assert.strictEqual(await page.locator('.inv-row[data-id="onion"] [data-act="setup"]').count(), 1);
     await page.locator('.inv-row[data-id="salmon"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(OUT, 'prep-1-check.png'), fullPage: false });
+
+    // 점검 탭에서 바로: 개수 품목을 남은 양으로 바꾸기 (비밀번호 없이)
+    await page.locator('.inv-row[data-id="onion"] [data-act="setup"]').click();
+    await page.waitForSelector('#inv-quick-form');
+    assert.ok(!(await page.locator('#password-modal').isVisible()), 'setup from check tab needs no admin password');
+    await page.locator('#inv-quick-form .inv-seg label:has-text("남은 양")').click();
+    await page.fill('#inv-quick-slots .inv-slot-edit-row:nth-child(1) [data-f="name"]', '1/3 밧드 · 냉장고');
+    await page.locator('#inv-quick-form button[type="submit"]').click();
+    await page.waitForSelector('.inv-row[data-id="onion"].inv-lvl-row');
+    const onion = await store(page, 'inventory', 'onion');
+    assert.strictEqual(onion.measure, 'level');
+    assert.deepStrictEqual(onion.slots.map(x => x.name), ['1/3 밧드 · 냉장고']);
+    assert.ok(Object.values(await store(page, 'inventoryLogs')).some(l => l.type === 'setup' && l.itemId === 'onion' && l.empName === '박준호'));
+    // 준비 재료 새로 추가
+    await page.locator('[data-act="add-prep"]').click();
+    await page.waitForSelector('#inv-quick-form [name="name"]');
+    await page.fill('#inv-quick-form [name="name"]', '와사비 마요');
+    await page.selectOption('#inv-quick-form [name="location"]', '준비 재료');
+    await page.locator('#inv-quick-form .inv-seg label:has-text("조리 완료")').click();
+    await page.fill('#inv-quick-slots .inv-slot-edit-row:nth-child(1) [data-f="name"]', '1/6 밧드');
+    await page.click('#inv-quick-slot-add');
+    await page.fill('#inv-quick-slots .inv-slot-edit-row:nth-child(2) [data-f="name"]', '1/9 밧드 · 여분');
+    await page.waitForTimeout(3300);
+    await page.screenshot({ path: path.join(OUT, 'prep-5-quick-add.png') });
+    await page.locator('#inv-quick-form button[type="submit"]').click();
+    await page.waitForTimeout(200);
+    const wasabi = Object.values(await store(page, 'inventory')).find(i => i.name === '와사비 마요');
+    assert.ok(wasabi && wasabi.measure === 'level' && wasabi.stage === 'ready' && wasabi.location === '준비 재료');
+    assert.deepStrictEqual(wasabi.slots.map(x => [x.name, x.spare]), [['1/6 밧드', false], ['1/9 밧드 · 여분', true]]);
+    // 원래대로 되돌리기 (아래 검증을 위해)
+    await page.evaluate(() => { const F = window.__fake; const id = Object.keys(F.store.inventory).find(k => F.store.inventory[k].name === '와사비 마요'); delete F.store.inventory[id]; F.write('inventory', 'onion', { measure: 'count' }); });
+    await page.waitForTimeout(150);
 
     // 새로고침해도 고른 단계 유지
     await page.reload();

@@ -339,7 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>`;
             }).join('')}
             <button type="button" class="inv-add-prep" data-act="add-prep">+ 준비 재료 추가</button>
-            <p class="inv-hint inv-add-prep-hint">개수로 세기 어려운 재료는 각 품목의 [설정]에서 <b>남은 양</b>으로 바꾸고 손질 단계·용기별 칸을 만들 수 있어요.</p>
+            <p class="inv-hint inv-add-prep-hint">개수로 세기 어려운 재료는 각 품목의 [설정]에서 <strong>남은 양</strong>으로 바꾸고 손질 단계·용기별 칸을 만들 수 있어요.</p>
             <div class="inv-check-foot">
                 <span class="inv-foot-note">${p.total - p.done > 0 ? `확인 안 한 품목 ${p.total - p.done}개` : '모두 확인했습니다'}</span>
                 <button class="btn primary inv-complete" data-act="complete">점검 완료하기</button>

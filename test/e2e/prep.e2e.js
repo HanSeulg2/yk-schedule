@@ -109,6 +109,10 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     await page.selectOption('#inv-quick-form [name="location"]', '__new__');
     await page.fill('#inv-quick-form [name="newLocation"]', '토핑 냉장고');
     await page.locator('#inv-quick-form .inv-seg label:has-text("조리 완료")').click();
+    assert.ok((await page.locator('#inv-quick-form [data-help="stage"]').innerText()).includes('인수인계로 넘길지'));
+    await page.locator('#inv-quick-form .inv-seg-4').evaluate(e => e.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(3300);
+    await page.screenshot({ path: path.join(OUT, 'prep-7-stage-help.png') });
     await page.fill('#inv-quick-slots .inv-slot-edit-row:nth-child(1) [data-f="name"]', '1/6 밧드');
     await page.click('#inv-quick-slot-add');
     await page.fill('#inv-quick-slots .inv-slot-edit-row:nth-child(2) [data-f="name"]', '1/9 밧드 · 여분');

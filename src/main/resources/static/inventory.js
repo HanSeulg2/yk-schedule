@@ -941,6 +941,43 @@ document.addEventListener('DOMContentLoaded', () => {
         return opts.join('');
     }
 
+    // ---------- 재료 구분 · 세는 방식: 고르면서 바로 이해할 수 있게 설명 ----------
+    const STAGE_HELP = {
+        raw: { sub: '사 오는 그대로', title: '원재료·물류', body: '들어온 그대로의 물건이에요. 예) 연어 물류, 생닭, 양파, 쌀, 용기·포장재', effect: '부족하면 <b>주문 목록</b>에 올라가요.' },
+        prep: { sub: '한 번 더 손이 감', title: '준비 재료', body: '손질 중간 단계라 바로 쓰기 전에 한 번 더 손이 가는 것, 다른 재료를 만들 때 쓰는 것이에요. 예) 해동·염지만 한 연어, 소스 베이스, 썰어 둔 채소', effect: '부족하면 주문 대신 점검 탭 <b>지금 만들 것</b>에 올라가요. 지금 근무자가 틈날 때 만들면 돼요.' },
+        ready: { sub: '포케에 바로 올림', title: '조리 완료', body: '다 만들어져서 영업 중 포케에 바로 올리는 재료예요. 예) 수비드 닭다리·닭가슴, 조리된 파스타면, 메밀면, 손질 끝난 연어, 스리라차 양배추', effect: '부족하면 <b>지금 만들 것</b>에 올라가고, 점검을 마칠 때 <b>인수인계로 넘길지</b> 물어봐요. 다음 근무자가 바로 만들 수 있게요.' },
+        product: { sub: '사서 그대로 씀', title: '완제품', body: '사 와서 손대지 않고 그대로 쓰거나 파는 것이에요. 예) 시판 소스, 음료', effect: '부족하면 <b>주문 목록</b>에 올라가요.' },
+    };
+    const MEASURE_HELP = {
+        count: { sub: '하나씩 셈', body: '팩·봉·개처럼 하나씩 셀 수 있는 것. 점검 때 −/+ 로 숫자를 맞춰요. 현재 수량이 <b>기준 수량보다 적으면</b> 부족이에요 (기준 3이면 2개부터).' },
+        level: { sub: '밧드·통에 얼마나', body: '밧드·통에 담아 두어 개수로 세기 어려운 것. 점검 때 <b>없음 · ¼ · ½ · ¾ · 가득</b> 중 한 번 탭해요. 손질 단계나 용기(여분 포함)마다 칸을 만들 수 있어요.' },
+    };
+    function stageHelpHtml(k) {
+        const h = STAGE_HELP[k];
+        if (!h) return '<span class="inv-muted">가장 가까운 것을 골라 주세요. 헷갈리면 "영업 중 포케에 바로 올리는가?"로 정해요. 바로 올리면 조리 완료, 한 번 더 손이 가면 준비 재료예요.</span>';
+        return `<b>${h.title}</b>: ${esc(h.body)}<br>${h.effect}`;
+    }
+    function stageField(current) {
+        return `<fieldset class="inv-seg inv-seg-4 inv-seg-desc"><legend>재료 구분</legend>
+            ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${current === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}<small>${STAGE_HELP[k].sub}</small></span></label>`).join('')}
+        </fieldset>
+        <div class="inv-choice-help" data-help="stage">${stageHelpHtml(current)}</div>`;
+    }
+    function measureField(current) {
+        const cur = current === 'level' ? 'level' : 'count';
+        return `<fieldset class="inv-seg inv-seg-desc"><legend>세는 방식</legend>
+            <label><input type="radio" name="measure" value="count"${cur === 'count' ? ' checked' : ''}><span>개수<small>${MEASURE_HELP.count.sub}</small></span></label>
+            <label><input type="radio" name="measure" value="level"${cur === 'level' ? ' checked' : ''}><span>남은 양<small>${MEASURE_HELP.level.sub}</small></span></label>
+        </fieldset>
+        <div class="inv-choice-help" data-help="measure">${MEASURE_HELP[cur].body}</div>`;
+    }
+    function wireChoiceHelp(form) {
+        form.addEventListener('change', (e) => {
+            if (e.target.name === 'stage') form.querySelector('[data-help="stage"]').innerHTML = stageHelpHtml(e.target.value);
+            if (e.target.name === 'measure') form.querySelector('[data-help="measure"]').innerHTML = MEASURE_HELP[e.target.value].body;
+        });
+    }
+
     // ---------- 보관 위치: 고르거나 그 자리에서 새로 추가 ----------
     const NEW_LOC = '__new__';
     function locationField(current, label) {
@@ -1038,14 +1075,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${isNew ? `<div class="form-group"><label>이름</label><input name="name" required placeholder="예: 스리라차 양배추, 조리된 파스타면"></div>
 ` : ''}
                 ${locationField(isNew ? '' : it.location, '점검 위치 (보관 위치)')}
-                <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
-                    ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
-                </fieldset>
-                <p class="inv-hint">조리 완료(파스타면, 메밀면처럼 바로 포케에 올리는 것)가 부족하면 점검 후 인수인계로 넘기기를 추천합니다.</p>
-                <fieldset class="inv-seg"><legend>세는 방식</legend>
-                    <label><input type="radio" name="measure" value="count"${startMeasure === 'count' ? ' checked' : ''}><span>개수</span></label>
-                    <label><input type="radio" name="measure" value="level"${startMeasure === 'level' ? ' checked' : ''}><span>남은 양</span></label>
-                </fieldset>
+                ${stageField(it.stage)}
+                ${measureField(startMeasure)}
                 <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기마다 하나씩)</label>
                     <div class="inv-slot-edit" id="inv-quick-slots"></div>
                     <button type="button" class="btn outline-light btn-sm" id="inv-quick-slot-add">+ 칸 추가</button>
@@ -1059,6 +1090,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </form>`, (m) => {
             const form = m.querySelector('#inv-quick-form');
             wireLocationField(form);
+            wireChoiceHelp(form);
             const ed = mountSlotEditor(form.querySelector('#inv-quick-slots'), form.querySelector('#inv-quick-slot-add'), it.measure === 'level' ? it.slots : null);
             const sync = () => {
                 const ms = form.elements.measure.value;
@@ -1125,15 +1157,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="form-group"><label>분류</label><select name="category">${optionList(state.categories, it.category, '분류 없음')}</select></div>
                     ${locationField(it.location, '보관 위치')}
                 </div>
-                <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
-                    ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
-                </fieldset>
-                <div class="inv-hint"><b>준비 재료</b>·<b>조리 완료</b>는 매장에서 만드는 재료라 주문 목록에 올리지 않고 <b>지금 만들 것</b>에 올라갑니다. <b>조리 완료</b>(바로 포케에 올리는 파스타면, 메밀면 등)가 부족하면 점검 후 인수인계로 넘기기를 추천합니다.</div>
-                <fieldset class="inv-seg"><legend>세는 방식</legend>
-                    <label><input type="radio" name="measure" value="count"${it.measure === 'count' ? ' checked' : ''}><span>개수</span></label>
-                    <label><input type="radio" name="measure" value="level"${it.measure === 'level' ? ' checked' : ''}><span>남은 양</span></label>
-                </fieldset>
-                <div class="inv-hint" data-show="level">밧드·통에 <b>없음 · ¼ · ½ · ¾ · 가득</b> 중 얼마나 남았는지로 점검합니다. 손질 단계(예: 해동·염지 / 손질 밧드)나 용기(예: 1/2 밧드 냉장고 / 1/6 밧드 포케 냉장고)마다 칸을 하나씩 만드세요.</div>
+                ${stageField(it.stage)}
+                ${measureField(it.measure)}
                 <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기)</label>
                     <div class="inv-slot-edit" id="inv-slot-edit"></div>
                     <button type="button" class="btn outline-light btn-sm" id="inv-slot-add">+ 칸 추가</button>
@@ -1182,6 +1207,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </form>`, (m) => {
             const form = m.querySelector('#inv-edit-form');
             wireLocationField(form);
+            wireChoiceHelp(form);
             const slotEd = mountSlotEditor(form.querySelector('#inv-slot-edit'), form.querySelector('#inv-slot-add'), it.slots);
             const readSlots = slotEd.read;
             const syncVisibility = () => {

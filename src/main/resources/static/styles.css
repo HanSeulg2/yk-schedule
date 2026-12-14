@@ -2163,7 +2163,17 @@ input:focus, select:focus {
     line-height: 1.6;
 }
 .inv-hint b { color: var(--text-main); font-weight: 600; }
-div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; }
+div.inv-hint { margin: -0.25rem 0 0.75rem; line-height: 1.55; word-break: keep-all; }
+/* 재료 구분 설명: 고른 구분에 따라 바뀌는 안내 상자 */
+div.inv-hint.inv-stage-guide {
+    margin-top: 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.08);
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    font-size: 0.82rem;
+}
+.inv-stage-ex { display: inline-block; margin-top: 0.2rem; opacity: 0.85; }
 
 /* ===== 스케줄 탭 (2026-12 개선) ===== */
 .lane-label {

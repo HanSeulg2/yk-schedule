@@ -941,6 +941,25 @@ document.addEventListener('DOMContentLoaded', () => {
         return opts.join('');
     }
 
+    // ---------- 재료 구분 설명: 고른 구분의 뜻·부족할 때 동작·예시를 바로 아래에 보여 준다 ----------
+    const STAGE_GUIDE = {
+        raw: { what: '사 오는 재료·소모품', when: '부족하면 <b>주문 목록</b>에 올라갑니다.', ex: '생닭, 양배추, 소스 원액, 용기, 배달봉투' },
+        prep: { what: '매장에서 미리 손질·조리해 두는 재료', when: '부족하면 <b>지금 만들 것</b>에 올라갑니다. 지금 근무자가 틈날 때 만들면 됩니다.', ex: '썰어 둔 채소, 만들어 둔 소스, 절임, 해동·염지 중인 연어' },
+        ready: { what: '다 만들어져서 바로 포케에 올리는 재료', when: '부족하면 <b>지금 만들 것</b>에 올라가고, 점검을 마칠 때 <b>인수인계로 넘기기</b>를 추천합니다. 다음 근무자가 바로 만들 수 있게 알려 줍니다.', ex: '삶은 파스타면, 삶은 메밀면, 수비드 닭다리, 지어 둔 밥' },
+        product: { what: '사 온 그대로 파는 상품', when: '부족하면 <b>주문 목록</b>에 올라갑니다.', ex: '캔음료, 생수, 판매용 소스' },
+    };
+    function stageGuideHtml(stage) {
+        const g = STAGE_GUIDE[stage];
+        if (!g) return '<b>재료 구분</b>을 골라 주세요. 헷갈리면: 떨어졌을 때 <b>다음 근무자가 바로 만들어야</b> 하면 조리 완료, <b>틈날 때 만들면</b> 되면 준비 재료, <b>사 와야</b> 하면 원재료·물류입니다.';
+        return `<b>${C.STAGE_LABEL[stage]}</b>: ${g.what}<br>${g.when}<br><span class="inv-stage-ex">예) ${g.ex}</span>`;
+    }
+    function wireStageGuide(form) {
+        const box = form.querySelector('.inv-stage-guide');
+        const update = () => { box.innerHTML = stageGuideHtml(form.elements.stage.value); };
+        form.addEventListener('change', (ev) => { if (ev.target.name === 'stage') update(); });
+        update();
+    }
+
     // ---------- 보관 위치: 고르거나 그 자리에서 새로 추가 ----------
     const NEW_LOC = '__new__';
     function locationField(current, label) {
@@ -1041,11 +1060,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
                     ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
                 </fieldset>
-                <p class="inv-hint">조리 완료(파스타면, 메밀면처럼 바로 포케에 올리는 것)가 부족하면 점검 후 인수인계로 넘기기를 추천합니다.</p>
+                <div class="inv-hint inv-stage-guide" aria-live="polite"></div>
                 <fieldset class="inv-seg"><legend>세는 방식</legend>
                     <label><input type="radio" name="measure" value="count"${startMeasure === 'count' ? ' checked' : ''}><span>개수</span></label>
                     <label><input type="radio" name="measure" value="level"${startMeasure === 'level' ? ' checked' : ''}><span>남은 양</span></label>
                 </fieldset>
+                <div class="inv-hint" data-show="count"><b>개수</b>: 하나씩 셀 수 있는 것 (예: 수비드 닭다리 3개, 캔 12개)</div>
+                <div class="inv-hint" data-show="level"><b>남은 양</b>: 통·밧드에 담아 개수로 세기 어려운 것. <b>없음 · ¼ · ½ · ¾ · 가득</b> 중 하나로 점검합니다.</div>
                 <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기마다 하나씩)</label>
                     <div class="inv-slot-edit" id="inv-quick-slots"></div>
                     <button type="button" class="btn outline-light btn-sm" id="inv-quick-slot-add">+ 칸 추가</button>
@@ -1059,6 +1080,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </form>`, (m) => {
             const form = m.querySelector('#inv-quick-form');
             wireLocationField(form);
+            wireStageGuide(form);
             const ed = mountSlotEditor(form.querySelector('#inv-quick-slots'), form.querySelector('#inv-quick-slot-add'), it.measure === 'level' ? it.slots : null);
             const sync = () => {
                 const ms = form.elements.measure.value;
@@ -1128,11 +1150,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
                     ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
                 </fieldset>
-                <div class="inv-hint"><b>준비 재료</b>·<b>조리 완료</b>는 매장에서 만드는 재료라 주문 목록에 올리지 않고 <b>지금 만들 것</b>에 올라갑니다. <b>조리 완료</b>(바로 포케에 올리는 파스타면, 메밀면 등)가 부족하면 점검 후 인수인계로 넘기기를 추천합니다.</div>
+                <div class="inv-hint inv-stage-guide" aria-live="polite"></div>
                 <fieldset class="inv-seg"><legend>세는 방식</legend>
                     <label><input type="radio" name="measure" value="count"${it.measure === 'count' ? ' checked' : ''}><span>개수</span></label>
                     <label><input type="radio" name="measure" value="level"${it.measure === 'level' ? ' checked' : ''}><span>남은 양</span></label>
                 </fieldset>
+                <div class="inv-hint" data-show="count"><b>개수</b>: 하나씩 셀 수 있는 것 (예: 수비드 닭다리 3개, 캔 12개). 현재 수량이 기준 수량보다 <b>적어지면</b> 부족으로 봅니다.</div>
                 <div class="inv-hint" data-show="level">밧드·통에 <b>없음 · ¼ · ½ · ¾ · 가득</b> 중 얼마나 남았는지로 점검합니다. 손질 단계(예: 해동·염지 / 손질 밧드)나 용기(예: 1/2 밧드 냉장고 / 1/6 밧드 포케 냉장고)마다 칸을 하나씩 만드세요.</div>
                 <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기)</label>
                     <div class="inv-slot-edit" id="inv-slot-edit"></div>
@@ -1182,6 +1205,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </form>`, (m) => {
             const form = m.querySelector('#inv-edit-form');
             wireLocationField(form);
+            wireStageGuide(form);
             const slotEd = mountSlotEditor(form.querySelector('#inv-slot-edit'), form.querySelector('#inv-slot-add'), it.slots);
             const readSlots = slotEd.read;
             const syncVisibility = () => {

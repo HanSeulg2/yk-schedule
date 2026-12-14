@@ -233,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return `
         <div class="inv-row inv-lvl-row${confirmed ? ' is-confirmed' : ''}${flag ? ' is-short' : ''}" data-id="${esc(it.id)}">
             <div class="inv-lvl-head">
-                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}</div>
+                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}<button type="button" class="inv-setup-btn" data-act="setup" aria-label="${esc(it.name)} 남은 양 설정">설정</button></div>
                 <button type="button" class="inv-confirm" data-act="confirm" aria-pressed="${confirmed}" aria-label="${esc(it.name)} 확인">✓</button>
             </div>
             ${slots.map(sl => {
@@ -275,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${ordered}
                     ${exp ? `<span class="inv-exp ${exp.level}">${esc(exp.label)}</span>` : ''}
                     ${fresh ? `<span class="inv-fresh ${fresh.level}">${esc(fresh.label)}</span><button class="inv-open-btn" data-act="open">개봉</button>` : ''}
+                    <button type="button" class="inv-setup-btn" data-act="setup" aria-label="${esc(it.name)} 세는 방식 설정">설정</button>
                 </div>
             </div>
             <div class="inv-stepper">
@@ -337,6 +338,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${g.items.map(rowHtml).join('')}
                 </div>`;
             }).join('')}
+            <button type="button" class="inv-add-prep" data-act="add-prep">+ 준비 재료 추가</button>
+            <p class="inv-hint inv-add-prep-hint">개수로 세기 어려운 재료는 각 품목의 [설정]에서 <b>남은 양</b>으로 바꾸고 손질 단계·용기별 칸을 만들 수 있어요.</p>
             <div class="inv-check-foot">
                 <span class="inv-foot-note">${p.total - p.done > 0 ? `확인 안 한 품목 ${p.total - p.done}개` : '모두 확인했습니다'}</span>
                 <button class="btn primary inv-complete" data-act="complete">점검 완료하기</button>
@@ -535,6 +538,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (act === 'go-order') { state.summary = null; switchTab('order'); return; }
         if (act === 'close-summary') { state.summary = null; renderCheck(); return; }
         if (act === 'complete') { completeCheck(); return; }
+        if (act === 'add-prep') { openQuickSetup(null); return; }
         if (act === 'ho-post') { postHandover(); return; }
         if (act === 'ho-skip') { if (state.summary) state.summary.handover = null; renderCheck(); return; }
         if (act === 'ho-pick') {
@@ -563,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (act === 'dec') setDraft(id, cur - 1, true);
         else if (act === 'confirm') toggleConfirm(it);
         else if (act === 'open') markOpened(it);
+        else if (act === 'setup') openQuickSetup(it);
     });
 
     panes.check.addEventListener('input', (ev) => {
@@ -936,6 +941,143 @@ document.addEventListener('DOMContentLoaded', () => {
         return opts.join('');
     }
 
+    // ---------- 칸 편집 (품목 관리 · 점검 탭 공용) ----------
+    function mountSlotEditor(slotBox, addBtn, initial) {
+        const slots = initial && initial.length ? initial.map(x => ({ ...x })) : [{ id: C.newSlotId(), name: '', spare: false, minLevel: 1, level: 0, madeAt: null }];
+        const read = () => {
+            slotBox.querySelectorAll('.inv-slot-edit-row').forEach((row, i) => {
+                const sl = slots[i];
+                sl.name = row.querySelector('[data-f="name"]').value.trim();
+                sl.spare = row.querySelector('[data-f="spare"]').checked;
+                sl.minLevel = +row.querySelector('[data-f="min"]').value;
+            });
+            return slots;
+        };
+        const draw = () => {
+            slotBox.innerHTML = slots.map((sl, i) => `
+                <div class="inv-slot-edit-row">
+                    <input data-f="name" value="${esc(sl.name)}" placeholder="${i === 0 ? '예: 1/2 밧드 · 냉장고' : '예: 1/6 밧드 · 포케 냉장고'}" aria-label="칸 이름">
+                    <label class="inv-spare-toggle"><input type="checkbox" data-f="spare"${sl.spare ? ' checked' : ''}><span>여분</span></label>
+                    <select data-f="min" aria-label="준비 기준">${MIN_LEVEL_TEXT.map((t, lv) => `<option value="${lv}"${lv === sl.minLevel ? ' selected' : ''}>${t.replace(' 준비', '')}</option>`).join('')}</select>
+                    <button type="button" class="inv-slot-del" data-slot-del="${i}" aria-label="칸 삭제"${slots.length === 1 ? ' disabled' : ''}>×</button>
+                </div>`).join('');
+        };
+        draw();
+        addBtn.addEventListener('click', () => {
+            read();
+            slots.push({ id: C.newSlotId(), name: '', spare: slots.length > 0, minLevel: slots.length > 0 ? 0 : 1, level: 0, madeAt: null });
+            draw();
+            const inputs = slotBox.querySelectorAll('[data-f="name"]');
+            inputs[inputs.length - 1].focus();
+        });
+        slotBox.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-slot-del]');
+            if (!b || slots.length === 1) return;
+            read();
+            slots.splice(+b.dataset.slotDel, 1);
+            draw();
+        });
+        slotBox.addEventListener('change', (e) => {
+            // 여분을 켜면 기준을 '없으면'으로 맞춘다
+            if (e.target.dataset.f !== 'spare') return;
+            const row = e.target.closest('.inv-slot-edit-row');
+            row.querySelector('[data-f="min"]').value = e.target.checked ? '0' : '1';
+        });
+        return { read };
+    }
+    function slotsValid(slots) {
+        if (slots.length > 1 && slots.some(sl => !sl.name)) {
+            toast('칸 이름을 모두 입력해 주세요. 예: 해동·염지, 1/2 밧드 · 냉장고', 'error');
+            return false;
+        }
+        return true;
+    }
+    const slotsPayload = (slots) => slots.map(sl => ({ id: sl.id, name: sl.name, spare: sl.spare, minLevel: sl.minLevel, level: sl.level, madeAt: sl.madeAt || null }));
+
+    // ---------- 점검 탭에서 바로: 남은 양 설정 / 준비 재료 추가 (직원 누구나, 기록 남김) ----------
+    function openQuickSetup(item) {
+        const isNew = !item;
+        const it = item || C.normalizeItem({ name: '', measure: 'level', stage: 'prep', location: '' });
+        const locs = state.config.locations;
+        const startMeasure = isNew ? 'level' : it.measure;
+        openModal(`
+            <h3 class="inv-modal-title">${isNew ? '준비 재료 추가' : `${esc(it.name)} 설정`}</h3>
+            <form id="inv-quick-form" class="inv-form" autocomplete="off">
+                ${isNew ? `<div class="form-group"><label>이름</label><input name="name" required placeholder="예: 스리라차 양배추, 조리된 파스타면"></div>
+                <div class="form-group"><label>점검 위치</label><select name="location">${optionList(locs, '', '위치 없음')}</select></div>` : ''}
+                <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
+                    ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
+                </fieldset>
+                <p class="inv-hint">조리 완료(파스타면, 메밀면처럼 바로 포케에 올리는 것)가 부족하면 점검 후 인수인계로 넘기기를 추천합니다.</p>
+                <fieldset class="inv-seg"><legend>세는 방식</legend>
+                    <label><input type="radio" name="measure" value="count"${startMeasure === 'count' ? ' checked' : ''}><span>개수</span></label>
+                    <label><input type="radio" name="measure" value="level"${startMeasure === 'level' ? ' checked' : ''}><span>남은 양</span></label>
+                </fieldset>
+                <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기마다 하나씩)</label>
+                    <div class="inv-slot-edit" id="inv-quick-slots"></div>
+                    <button type="button" class="btn outline-light btn-sm" id="inv-quick-slot-add">+ 칸 추가</button>
+                    <p class="inv-hint">예) 연어: 해동·염지 / 손질 (밧드). 스리라차 양배추: 1/2 밧드 · 냉장고 / 1/6 밧드 · 포케 냉장고(여분)</p>
+                </div>
+                <div class="form-group" data-show="count"><label>기준 수량 (이보다 적으면 만들기·주문)</label><input name="threshold" inputmode="numeric" value="${it.threshold}"></div>
+                <div class="inv-modal-actions">
+                    <button type="button" class="btn outline-light" data-close>취소</button>
+                    <button type="submit" class="btn primary">${isNew ? '추가' : '저장'}</button>
+                </div>
+            </form>`, (m) => {
+            const form = m.querySelector('#inv-quick-form');
+            const ed = mountSlotEditor(form.querySelector('#inv-quick-slots'), form.querySelector('#inv-quick-slot-add'), it.measure === 'level' ? it.slots : null);
+            const sync = () => {
+                const ms = form.elements.measure.value;
+                form.querySelectorAll('[data-show]').forEach(el => { el.hidden = el.dataset.show !== ms; });
+            };
+            form.addEventListener('change', sync);
+            sync();
+            setTimeout(() => (isNew ? form.elements.name : form.querySelector('[data-f="name"]') || form).focus(), 50);
+            form.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                const name = isNew ? form.elements.name.value.trim() : it.name;
+                if (!name) { toast('이름을 입력해 주세요.', 'error'); form.elements.name.focus(); return; }
+                const measure = form.elements.measure.value === 'level' ? 'level' : 'count';
+                const slots = ed.read();
+                if (measure === 'level' && !slotsValid(slots)) return;
+                const threshold = Math.max(0, parseInt(String(form.elements.threshold.value).replace(/[^0-9]/g, ''), 10) || 0);
+                const stage = form.elements.stage.value || '';
+                const payload = { measure, stage, updatedAt: FV.serverTimestamp() };
+                if (measure === 'level') {
+                    payload.slots = slotsPayload(slots);
+                    payload.trackMode = 'count';
+                } else {
+                    payload.threshold = threshold;
+                    payload.orderState = it.orderState;
+                    Object.assign(payload, C.legacyFields(it.orderState, it.quantity, threshold));
+                }
+                const empName = currentEmpName();
+                try {
+                    if (isNew) {
+                        Object.assign(payload, {
+                            name, location: form.elements.location.value, category: '', unit: '', memo: '',
+                            quantity: 0, threshold: measure === 'level' ? 0 : threshold, orderState: 'none',
+                            ...C.legacyFields('none', 0, 0), purchaseType: 'fixed', createdAt: FV.serverTimestamp(),
+                        });
+                        const ref = await db.collection('inventory').add(payload);
+                        logEvent({ id: ref.id, name }, 'setup', { empName });
+                        toast(`${name}을(를) 추가했습니다.`);
+                    } else {
+                        // 남은 양으로 바꾸면 이 기기에서 세던 개수 임시값은 버린다
+                        if (draft.items[it.id] && (measure === 'level') !== (it.measure === 'level')) { delete draft.items[it.id]; saveDraft(); }
+                        await db.collection('inventory').doc(it.id).set(payload, { merge: true });
+                        logEvent(it, 'setup', { empName });
+                        toast(`${name} 설정을 저장했습니다.`);
+                    }
+                    closeModal();
+                } catch (e) {
+                    console.error(e);
+                    toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+                }
+            });
+        });
+    }
+
     function openEditor(item) {
         const it = item || C.normalizeItem({ name: '' });
         if (!item) it.name = '';
@@ -1004,47 +1146,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </form>`, (m) => {
             const form = m.querySelector('#inv-edit-form');
-            // 칸 편집 (남은 양 방식)
-            let slots = it.slots.length ? it.slots.map(x => ({ ...x })) : [{ id: C.newSlotId(), name: '', spare: false, minLevel: 1, level: 0, madeAt: null }];
-            const slotBox = form.querySelector('#inv-slot-edit');
-            const readSlots = () => {
-                slotBox.querySelectorAll('.inv-slot-edit-row').forEach((row, i) => {
-                    const sl = slots[i];
-                    sl.name = row.querySelector('[data-f="name"]').value.trim();
-                    sl.spare = row.querySelector('[data-f="spare"]').checked;
-                    sl.minLevel = +row.querySelector('[data-f="min"]').value;
-                });
-            };
-            const drawSlots = () => {
-                slotBox.innerHTML = slots.map((sl, i) => `
-                    <div class="inv-slot-edit-row">
-                        <input data-f="name" value="${esc(sl.name)}" placeholder="${i === 0 ? '예: 1/2 밧드 · 냉장고' : '예: 1/6 밧드 · 포케 냉장고'}" aria-label="칸 이름">
-                        <label class="inv-spare-toggle"><input type="checkbox" data-f="spare"${sl.spare ? ' checked' : ''}><span>여분</span></label>
-                        <select data-f="min" aria-label="준비 기준">${MIN_LEVEL_TEXT.map((t, lv) => `<option value="${lv}"${lv === sl.minLevel ? ' selected' : ''}>${t.replace(' 준비', '')}</option>`).join('')}</select>
-                        <button type="button" class="inv-slot-del" data-slot-del="${i}" aria-label="칸 삭제"${slots.length === 1 ? ' disabled' : ''}>×</button>
-                    </div>`).join('');
-            };
-            drawSlots();
-            form.querySelector('#inv-slot-add').addEventListener('click', () => {
-                readSlots();
-                slots.push({ id: C.newSlotId(), name: '', spare: slots.length > 0, minLevel: slots.length > 0 ? 0 : 1, level: 0, madeAt: null });
-                drawSlots();
-                const inputs = slotBox.querySelectorAll('[data-f="name"]');
-                inputs[inputs.length - 1].focus();
-            });
-            slotBox.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-slot-del]');
-                if (!b || slots.length === 1) return;
-                readSlots();
-                slots.splice(+b.dataset.slotDel, 1);
-                drawSlots();
-            });
-            slotBox.addEventListener('change', (e) => {
-                // 여분을 켜면 기준을 '없으면'으로 맞춘다
-                if (e.target.dataset.f !== 'spare') return;
-                const row = e.target.closest('.inv-slot-edit-row');
-                row.querySelector('[data-f="min"]').value = e.target.checked ? '0' : '1';
-            });
+            const slotEd = mountSlotEditor(form.querySelector('#inv-slot-edit'), form.querySelector('#inv-slot-add'), it.slots);
+            const readSlots = slotEd.read;
             const syncVisibility = () => {
                 const measure = form.elements.measure.value || 'count';
                 const mode = measure === 'level' ? 'level' : form.elements.trackMode.value;
@@ -1068,15 +1171,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 const threshold = num(form.elements.threshold.value);
                 const shelf = num(form.elements.shelfLifeDays.value);
                 const measure = form.elements.measure.value === 'level' ? 'level' : 'count';
-                readSlots();
-                if (measure === 'level' && slots.some(sl => !sl.name) && slots.length > 1) {
-                    toast('칸 이름을 모두 입력해 주세요. 예: 해동·염지, 1/2 밧드 · 냉장고', 'error');
-                    return;
-                }
+                const slots = readSlots();
+                if (measure === 'level' && !slotsValid(slots)) return;
                 const payload = {
                     measure,
                     stage: form.elements.stage.value || '',
-                    ...(measure === 'level' ? { slots: slots.map(sl => ({ id: sl.id, name: sl.name, spare: sl.spare, minLevel: sl.minLevel, level: sl.level, madeAt: sl.madeAt || null })) } : {}),
+                    ...(measure === 'level' ? { slots: slotsPayload(slots) } : {}),
                     name,
                     category: form.elements.category.value,
                     location: form.elements.location.value,
@@ -1133,7 +1233,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const LOG_LABEL = { made: '만들었음', opened: '개봉', ordered: '주문함', received: '입고', disposed: '폐기' };
+    const LOG_LABEL = { setup: '점검 설정 변경', made: '만들었음', opened: '개봉', ordered: '주문함', received: '입고', disposed: '폐기' };
     async function loadItemLogs(itemId) {
         try {
             const snap = await db.collection('inventoryLogs').where('itemId', '==', itemId).limit(30).get();

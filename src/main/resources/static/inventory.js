@@ -91,8 +91,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function draftQty(item) {
         const e = draft.items[item.id];
-        return e ? e.qty : item.quantity;
+        return e && e.qty !== undefined ? e.qty : item.quantity;
     }
+    // 남은 양 품목: 저장된 칸 단계 위에 이 기기에서 고른 단계를 덮어쓴 칸 목록
+    function draftSlots(item) {
+        const e = draft.items[item.id];
+        const lv = (e && e.levels) || {};
+        return item.slots.map(sl => (lv[sl.id] === undefined ? sl : { ...sl, level: lv[sl.id] }));
+    }
+    const isConfirmed = (id) => !!(draft.items[id] && draft.items[id].confirmed);
+    const nowTs = () => (firebase.firestore.Timestamp ? firebase.firestore.Timestamp.now() : new Date());
 
     // ---------- Firestore listeners ----------
     db.collection('inventory').onSnapshot(snap => {
@@ -215,11 +223,43 @@ document.addEventListener('DOMContentLoaded', () => {
         return html;
     }
 
+    const MIN_LEVEL_TEXT = ['없으면 준비', '¼ 이하면 준비', '½ 이하면 준비', '¾ 이하면 준비'];
+    function levelRowHtml(it) {
+        const confirmed = isConfirmed(it.id);
+        const slots = draftSlots(it);
+        const needing = slots.filter(C.slotNeeds);
+        const flag = !needing.length ? '' : (needing.every(sl => sl.spare) ? '여분 없음' : '준비 필요');
+        const now = Date.now();
+        return `
+        <div class="inv-row inv-lvl-row${confirmed ? ' is-confirmed' : ''}${flag ? ' is-short' : ''}" data-id="${esc(it.id)}">
+            <div class="inv-lvl-head">
+                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}</div>
+                <button type="button" class="inv-confirm" data-act="confirm" aria-pressed="${confirmed}" aria-label="${esc(it.name)} 확인">✓</button>
+            </div>
+            ${slots.map(sl => {
+                const age = C.slotAgeInfo(it, it.slots.find(x => x.id === sl.id), now);
+                const label = sl.name || (slots.length > 1 ? '칸' : '남은 양');
+                return `
+                <div class="inv-slot" data-slot="${esc(sl.id)}">
+                    <div class="inv-slot-label">
+                        <span class="inv-slot-name">${esc(label)}${sl.spare ? '<span class="inv-spare">여분</span>' : ''}</span>
+                        <span class="inv-slot-sub${age ? ' ' + age.level : ''}">${age ? esc(age.label) : MIN_LEVEL_TEXT[sl.minLevel]}</span>
+                    </div>
+                    <div class="inv-pan" role="radiogroup" aria-label="${esc(it.name)} ${esc(label)} 남은 양">
+                        ${C.LEVEL_LABELS.map((t, lv) => `<button type="button" data-act="lvl" data-lv="${lv}" role="radio" aria-checked="${lv === sl.level}" class="${lv < sl.level ? 'is-under' : ''}${lv === sl.level ? ' is-on' : ''}${lv === 0 && sl.level === 0 ? ' is-empty' : ''}">${t}</button>`).join('')}
+                    </div>
+                </div>`;
+            }).join('')}
+        </div>`;
+    }
+
     function rowHtml(it) {
+        if (it.measure === 'level') return levelRowHtml(it);
         const e = draft.items[it.id];
         const qty = draftQty(it);
         const confirmed = !!(e && e.confirmed);
         const short = qty < it.threshold;
+        const shortLabel = C.isInHouse(it) ? '만들기' : '부족';
         const fresh = C.freshInfo(it, Date.now());
         const exp = C.expiryInfo(it, Date.now());
         const expCls = exp && exp.level === 'danger' ? ' is-expiring' : (exp && exp.level === 'warn' ? ' is-expiry-warn' : '');
@@ -231,7 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="inv-row-name">${esc(it.name)}${unit}</div>
                 <div class="inv-row-meta">
                     <span>기준 ${it.threshold}</span>
-                    <span class="inv-flag short">부족</span>
+                    <span class="inv-flag short">${shortLabel}</span>
                     ${ordered}
                     ${exp ? `<span class="inv-exp ${exp.level}">${esc(exp.label)}</span>` : ''}
                     ${fresh ? `<span class="inv-fresh ${fresh.level}">${esc(fresh.label)}</span><button class="inv-open-btn" data-act="open">개봉</button>` : ''}
@@ -269,13 +309,15 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="inv-summary">
                 <div>
                     <strong>점검을 완료했습니다.</strong>
-                    <div class="inv-muted">${state.summary.count}개 품목 저장${state.summary.shortage ? `, 부족 ${state.summary.shortage}개를 주문 목록에 올렸습니다.` : ', 부족한 품목은 없습니다.'}</div>
+                    <div class="inv-muted">${state.summary.count}개 품목 저장${state.summary.shortage ? `, 부족 ${state.summary.shortage}개를 주문 목록에 올렸습니다.` : ', 주문할 품목은 없습니다.'}</div>
                 </div>
                 ${state.summary.shortage ? `<button class="btn outline-light" data-act="go-order">주문 목록 보기</button>` : ''}
                 <button class="inv-x" data-act="close-summary" aria-label="닫기">×</button>
             </div>` : '';
         el.innerHTML = `
             ${summary}
+            ${handoverSuggestHtml()}
+            ${makeListHtml()}
             <div class="inv-check-head">
                 <label class="inv-checker">점검자
                     <select id="inv-checker">${checkerOptions()}</select>
@@ -303,8 +345,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function refreshRow(id) {
         const it = state.byId[id];
-        const row = panes.check.querySelector(`.inv-row[data-id="${CSS.escape(id)}"]`);
+        let row = panes.check.querySelector(`.inv-row[data-id="${CSS.escape(id)}"]`);
         if (!it || !row) return;
+        if (it.measure === 'level') {
+            row.insertAdjacentHTML('afterend', levelRowHtml(it));
+            const next = row.nextElementSibling;
+            row.remove();
+            row = next;
+            refreshProgress(row);
+            return;
+        }
         const e = draft.items[id];
         const qty = draftQty(it);
         row.classList.toggle('is-confirmed', !!(e && e.confirmed));
@@ -312,7 +362,10 @@ document.addEventListener('DOMContentLoaded', () => {
         row.querySelector('.inv-confirm').setAttribute('aria-pressed', String(!!(e && e.confirmed)));
         const input = row.querySelector('input[data-act="qty"]');
         if (document.activeElement !== input) input.value = qty;
-        // 진행률·그룹 카운트
+        refreshProgress(row);
+    }
+
+    function refreshProgress(row) {
         const p = progress();
         const bar = panes.check.querySelector('.inv-progress-bar');
         if (bar) bar.style.width = `${p.total ? (p.done / p.total) * 100 : 0}%`;
@@ -333,6 +386,146 @@ document.addEventListener('DOMContentLoaded', () => {
         saveDraft();
         refreshRow(id);
     }
+    function setLevel(id, slotId, lv) {
+        const prev = draft.items[id] || {};
+        draft.items[id] = { levels: { ...(prev.levels || {}), [slotId]: lv }, confirmed: true };
+        saveDraft();
+        refreshRow(id);
+    }
+    function toggleConfirm(it) {
+        const e = draft.items[it.id];
+        const on = !(e && e.confirmed);
+        if (it.measure === 'level') draft.items[it.id] = { levels: (e && e.levels) || {}, confirmed: on };
+        else draft.items[it.id] = { qty: draftQty(it), confirmed: on };
+        saveDraft();
+        refreshRow(it.id);
+    }
+
+    // ---------- 지금 만들 것 (저장된 점검 결과 기준) ----------
+    function currentEmpName() {
+        const sel = document.getElementById('inv-checker');
+        if (sel && sel.value) return sel.options[sel.selectedIndex].text;
+        const saved = localStorage.getItem(CHECKER_KEY) || '';
+        const emp = (window.ykGetEmployees ? window.ykGetEmployees() : []).find(e => e.id === saved);
+        return emp ? emp.name : '';
+    }
+
+    function entrySub(e) {
+        if (e.slotId === '') return `지금 ${esc(e.levelText)}`;
+        const where = e.slotName ? `${esc(e.slotName)} · ` : '';
+        return `${where}지금 ${esc(e.levelText)}`;
+    }
+    function miniBar(e) {
+        const pct = e.level === null ? 0 : (e.level / C.MAX_LEVEL) * 100;
+        return `<span class="inv-mini" aria-hidden="true"><i style="width:${pct}%"></i></span>`;
+    }
+
+    function makeListHtml() {
+        const list = C.makeList(state.items);
+        if (!list.length) return '';
+        return `
+            <section class="inv-make" aria-label="지금 만들 것">
+                <div class="inv-make-head"><strong>지금 만들 것 ${list.length}</strong><span class="inv-muted">마지막 점검 기준</span></div>
+                ${list.map(e => `
+                    <div class="inv-make-row" data-item="${esc(e.itemId)}" data-slot="${esc(e.slotId)}">
+                        ${miniBar(e)}
+                        <div class="inv-make-text">
+                            <div>${esc(e.name)}${e.spare ? ' 여분' : ''}${e.stage === 'ready' ? '<span class="inv-chip">조리 완료</span>' : ''}</div>
+                            <div class="inv-muted">${entrySub(e)}</div>
+                        </div>
+                        ${e.slotId ? `<button type="button" class="btn outline-light btn-sm" data-act="made">만들었음</button>` : ''}
+                    </div>`).join('')}
+            </section>`;
+    }
+
+    async function markMade(itemId, slotId, opts) {
+        const it = state.byId[itemId];
+        const empName = (opts && opts.empName) || currentEmpName();
+        try {
+            if (it && slotId && it.measure === 'level') {
+                await db.collection('inventory').doc(it.id).set({
+                    slots: C.applyMade(it, slotId, nowTs()), updatedAt: FV.serverTimestamp(),
+                }, { merge: true });
+                const sl = it.slots.find(x => x.id === slotId);
+                logEvent(it, 'made', { slotId, slotName: sl ? sl.name : '', empName });
+            }
+            await markHandoversMade(itemId, slotId, empName);
+            toast(`${it ? C.slotTitle(it, it.slots.find(x => x.id === slotId)) : '재료'}: 만들었음으로 기록했습니다.`);
+        } catch (e) {
+            console.error(e);
+            toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+        }
+    }
+
+    async function recentHandovers() {
+        const snap = await db.collection('handovers').orderBy('createdAt', 'desc').limit(50).get();
+        const arr = [];
+        snap.forEach(doc => arr.push({ id: doc.id, ...doc.data() }));
+        return arr;
+    }
+
+    // 확인 안 된 인수인계 중 같은 재료가 있으면 "만들었음" 표시
+    async function markHandoversMade(itemId, slotId, empName) {
+        const key = C.entryKey({ itemId, slotId });
+        const hs = await recentHandovers();
+        const jobs = hs.filter(h => (h.makeItems || []).some(e => C.entryKey(e) === key) && !(h.made && h.made[key]))
+            .map(h => db.collection('handovers').doc(h.id).set({
+                made: { ...(h.made || {}), [key]: { by: empName || '', at: nowTs() } },
+            }, { merge: true }));
+        await Promise.all(jobs);
+    }
+
+    // ---------- 조리 완료 → 인수인계 추천 ----------
+    function handoverSuggestHtml() {
+        const sug = state.summary && state.summary.handover;
+        if (!sug || !sug.length) return '';
+        const preview = handoverContent(sug.filter((_, i) => !state.summary.skip[i]), state.summary.checker);
+        return `
+            <section class="inv-ho" aria-label="인수인계 추천">
+                <div class="inv-make-head"><strong>인수인계로 넘길까요?</strong><span class="inv-chip">조리 완료</span></div>
+                <p class="inv-muted">다음 근무자가 바로 만들 수 있게 인수인계에 올립니다.</p>
+                ${sug.map((e, i) => `
+                    <label class="inv-ho-row">
+                        <input type="checkbox" data-act="ho-pick" data-i="${i}"${state.summary.skip[i] ? '' : ' checked'}>
+                        <span><span>${esc(C.slotTitle({ name: e.name }, e.slotName ? { name: e.slotName } : null))}</span><span class="inv-muted">지금 ${esc(e.levelText)}</span></span>
+                    </label>`).join('')}
+                <div class="inv-ho-preview">${esc(preview)}</div>
+                <div class="inv-ho-actions">
+                    <button type="button" class="btn outline-light" data-act="ho-skip">안 넘김</button>
+                    <button type="button" class="btn primary" data-act="ho-post">인수인계에 올리기</button>
+                </div>
+            </section>`;
+    }
+
+    function handoverContent(entries, checker) {
+        const list = entries.map(e => `- ${C.slotTitle({ name: e.name }, e.slotName ? { name: e.slotName } : null)} (지금 ${e.levelText})`).join('\n');
+        return `[재고 점검] 만들어 주세요\n${list}${checker ? `\n(${checker} ${state.summary && state.summary.time ? state.summary.time : ''} 점검)` : ''}`;
+    }
+
+    async function postHandover() {
+        const sm = state.summary;
+        if (!sm || !sm.handover) return;
+        const entries = sm.handover.filter((_, i) => !sm.skip[i]);
+        if (!entries.length) { toast('넘길 재료를 하나 이상 골라 주세요.', 'error'); return; }
+        try {
+            await db.collection('handovers').add({
+                empId: sm.checkerId,
+                empName: sm.checker,
+                content: handoverContent(entries, sm.checker),
+                source: 'inventoryCheck',
+                makeItems: entries.map(e => ({ itemId: e.itemId, slotId: e.slotId || '', name: e.name, slotName: e.slotName || '', levelText: e.levelText, level: e.level })),
+                made: {},
+                createdAt: FV.serverTimestamp(),
+                checkedBy: [],
+            });
+            sm.handover = null;
+            renderCheck();
+            toast('인수인계에 올렸습니다.');
+        } catch (e) {
+            console.error(e);
+            toast('인수인계에 올리지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+        }
+    }
 
     panes.check.addEventListener('click', (ev) => {
         const t = ev.target.closest('[data-act]');
@@ -342,16 +535,33 @@ document.addEventListener('DOMContentLoaded', () => {
         if (act === 'go-order') { state.summary = null; switchTab('order'); return; }
         if (act === 'close-summary') { state.summary = null; renderCheck(); return; }
         if (act === 'complete') { completeCheck(); return; }
+        if (act === 'ho-post') { postHandover(); return; }
+        if (act === 'ho-skip') { if (state.summary) state.summary.handover = null; renderCheck(); return; }
+        if (act === 'ho-pick') {
+            if (state.summary) state.summary.skip[+t.dataset.i] = !t.checked;
+            const pv = panes.check.querySelector('.inv-ho-preview');
+            if (pv && state.summary) pv.textContent = handoverContent(state.summary.handover.filter((_, i) => !state.summary.skip[i]), state.summary.checker);
+            return;
+        }
+        if (act === 'made') {
+            const r = t.closest('.inv-make-row');
+            if (!currentEmpName()) { toast('점검자 이름을 먼저 선택해 주세요. 누가 만들었는지 기록합니다.', 'error'); const s = document.getElementById('inv-checker'); if (s) s.focus(); return; }
+            t.disabled = true;
+            markMade(r.dataset.item, r.dataset.slot);
+            return;
+        }
         const row = t.closest('.inv-row');
         if (!row) return;
         const id = row.dataset.id;
         const it = state.byId[id];
         if (!it) return;
         const cur = draftQty(it);
-        const e = draft.items[id];
-        if (act === 'inc') setDraft(id, cur + 1, true);
+        if (act === 'lvl') {
+            const slot = t.closest('.inv-slot');
+            if (slot) setLevel(id, slot.dataset.slot, +t.dataset.lv);
+        } else if (act === 'inc') setDraft(id, cur + 1, true);
         else if (act === 'dec') setDraft(id, cur - 1, true);
-        else if (act === 'confirm') setDraft(id, cur, !(e && e.confirmed));
+        else if (act === 'confirm') toggleConfirm(it);
         else if (act === 'open') markOpened(it);
     });
 
@@ -417,6 +627,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const counts = {};
         result.updates.forEach(u => {
             const it = state.byId[u.id];
+            if (u.measure === 'level') {
+                batch.set(db.collection('inventory').doc(u.id), { slots: u.slots, updatedAt: FV.serverTimestamp() }, { merge: true });
+                counts[u.id] = { name: u.name, levelsBefore: u.levelsBefore, levelsAfter: u.levelsAfter };
+                return;
+            }
             let orderState = it.orderState;
             if (shortage.has(u.id)) orderState = 'needed';
             else if (cleared.has(u.id)) orderState = 'none';
@@ -442,7 +657,15 @@ document.addEventListener('DOMContentLoaded', () => {
             await batch.commit();
             draft = { date: todayStr(), items: {} };
             saveDraft();
-            state.summary = { count: result.updates.length, shortage: result.shortageIds.length };
+            let handover = null;
+            if (result.handoverSuggest.length) {
+                try { handover = C.filterNewSuggestions(result.handoverSuggest, await recentHandovers()); } catch (e) { handover = result.handoverSuggest; }
+            }
+            state.summary = {
+                count: result.updates.length, shortage: result.shortageIds.length,
+                handover: handover && handover.length ? handover : null,
+                skip: {}, checker: empName, checkerId: empId, time: hhmm({ toMillis: () => Date.now() }),
+            };
             window.scrollTo({ top: 0, behavior: 'smooth' });
             renderCheck();
         } catch (e) {
@@ -660,13 +883,16 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="inv-row-main">
                             <span class="inv-row-name">${esc(it.name)}</span>
                             <span class="inv-row-meta">
+                                ${it.stage ? `<span>${esc(C.STAGE_LABEL[it.stage])}</span>` : ''}
                                 ${it.category ? `<span>${esc(it.category)}</span>` : ''}
-                                <span>${it.trackMode === 'fresh' ? '신선 관리' : '수량만'}</span>
+                                <span>${it.measure === 'level' ? '남은 양' : (it.trackMode === 'fresh' ? '신선 관리' : '수량만')}</span>
                                 ${(() => { const e = C.expiryInfo(it, Date.now()); return e ? `<span class="inv-exp ${e.level}">${esc(e.label)}</span>` : ''; })()}
-                                <span>${it.purchaseType === 'search' ? '최저가 검색' : esc(it.purchaseSite || '구매처 미지정')}</span>
+                                ${C.isInHouse(it) ? '' : `<span>${it.purchaseType === 'search' ? '최저가 검색' : esc(it.purchaseSite || '구매처 미지정')}</span>`}
                             </span>
                         </span>
-                        <span class="inv-manage-qty">${it.quantity}<span class="inv-muted"> / ${it.threshold}</span></span>
+                        ${it.measure === 'level'
+                            ? `<span class="inv-manage-qty inv-manage-lv">${it.slots.map(sl => esc(C.levelLabel(sl.level))).join(' · ')}</span>`
+                            : `<span class="inv-manage-qty">${it.quantity}<span class="inv-muted"> / ${it.threshold}</span></span>`}
                     </button>`).join('')}
             </div>`).join('') + (items.length ? '' : `<div class="inv-empty"><p>'${esc(q)}'에 맞는 품목이 없습니다.</p></div>`)
             + `<div class="inv-group"><h4 class="inv-group-head"><span>최근 점검 기록</span></h4><div id="inv-recent-checks" class="inv-muted">불러오는 중...</div></div>`;
@@ -722,22 +948,36 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="form-group"><label>분류</label><select name="category">${optionList(state.categories, it.category, '분류 없음')}</select></div>
                     <div class="form-group"><label>보관 위치</label><select name="location">${optionList(state.config.locations, it.location, '위치 없음')}</select></div>
                 </div>
-                <div class="inv-form-3">
+                <fieldset class="inv-seg inv-seg-4"><legend>재료 구분</legend>
+                    ${C.STAGES.map(k => `<label><input type="radio" name="stage" value="${k}"${it.stage === k ? ' checked' : ''}><span>${C.STAGE_LABEL[k]}</span></label>`).join('')}
+                </fieldset>
+                <div class="inv-hint"><b>준비 재료</b>·<b>조리 완료</b>는 매장에서 만드는 재료라 주문 목록에 올리지 않고 <b>지금 만들 것</b>에 올라갑니다. <b>조리 완료</b>(바로 포케에 올리는 파스타면, 메밀면 등)가 부족하면 점검 후 인수인계로 넘기기를 추천합니다.</div>
+                <fieldset class="inv-seg"><legend>세는 방식</legend>
+                    <label><input type="radio" name="measure" value="count"${it.measure === 'count' ? ' checked' : ''}><span>개수</span></label>
+                    <label><input type="radio" name="measure" value="level"${it.measure === 'level' ? ' checked' : ''}><span>남은 양</span></label>
+                </fieldset>
+                <div class="inv-hint" data-show="level">밧드·통에 <b>없음 · ¼ · ½ · ¾ · 가득</b> 중 얼마나 남았는지로 점검합니다. 손질 단계(예: 해동·염지 / 손질 밧드)나 용기(예: 1/2 밧드 냉장고 / 1/6 밧드 포케 냉장고)마다 칸을 하나씩 만드세요.</div>
+                <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기)</label>
+                    <div class="inv-slot-edit" id="inv-slot-edit"></div>
+                    <button type="button" class="btn outline-light btn-sm" id="inv-slot-add">+ 칸 추가</button>
+                </div>
+                <div class="inv-form-3" data-show="count">
                     <div class="form-group"><label>현재 수량</label><input name="quantity" inputmode="numeric" value="${it.quantity}"></div>
                     <div class="form-group"><label>기준 수량</label><input name="threshold" inputmode="numeric" value="${it.threshold}"></div>
                     <div class="form-group"><label>단위</label><input name="unit" value="${esc(it.unit)}" placeholder="개, 봉, kg"></div>
                 </div>
-                <p class="inv-hint">현재 수량이 기준 수량보다 적으면 점검 때 주문 목록에 올라갑니다.</p>
-                <fieldset class="inv-seg"><legend>관리 방식</legend>
+                <p class="inv-hint" data-show="count">현재 수량이 기준 수량보다 적으면 점검 때 주문 목록(만드는 재료는 지금 만들 것)에 올라갑니다.</p>
+                <fieldset class="inv-seg" data-show="count"><legend>관리 방식</legend>
                     <label><input type="radio" name="trackMode" value="count"${it.trackMode === 'count' ? ' checked' : ''}><span>수량만</span></label>
                     <label><input type="radio" name="trackMode" value="fresh"${it.trackMode === 'fresh' ? ' checked' : ''}><span>신선 관리</span></label>
                 </fieldset>
-                <div class="inv-hint">
+                <div class="inv-hint" data-show="count">
                     <b>수량만</b>: 개수만 셉니다. 소스, 용기, 봉투처럼 잘 안 상하는 것.<br>
                     <b>신선 관리</b>: 개수와 함께 유통기한, 개봉일을 관리합니다. 점검 화면에 유통기한과 [개봉] 버튼이 나오고, 유통기한이 2일 안으로 남으면 빨간색으로 강조됩니다. 야채, 고기, 손질한 재료에 쓰세요.
                 </div>
                 <div class="form-group" data-show="fresh"><label>유통기한 (가장 먼저 상하는 것 기준)</label><input name="expiryDate" type="date" value="${esc(it.expiryDate)}"></div>
-                <div class="form-group" data-show="fresh"><label>개봉 후 보관 기한 (일, 선택)</label><input name="shelfLifeDays" inputmode="numeric" value="${it.shelfLifeDays || ''}" placeholder="예: 3"></div>
+                <div class="form-group" data-show="fresh level"><label>보관 기한 (개봉·만든 뒤 n일, 선택)</label><input name="shelfLifeDays" inputmode="numeric" value="${it.shelfLifeDays || ''}" placeholder="예: 3"></div>
+                <div data-show="buy">
                 <fieldset class="inv-seg"><legend>구매처</legend>
                     <label><input type="radio" name="purchaseType" value="fixed"${it.purchaseType === 'fixed' ? ' checked' : ''}><span>정해진 사이트</span></label>
                     <label><input type="radio" name="purchaseType" value="search"${it.purchaseType === 'search' ? ' checked' : ''}><span>그때그때 최저가</span></label>
@@ -750,6 +990,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="form-group" data-show="fixed"><label>구매처 이름</label><input name="purchaseSite" value="${esc(it.purchaseSite)}" placeholder="예: 영칼"></div>
                 <div class="form-group" data-show="fixed"><label>구매 링크 (선택)</label><input name="purchaseUrl" type="url" value="${esc(it.purchaseUrl)}" placeholder="https://"></div>
                 <div class="form-group" data-show="search"><label>검색어 (선택, 비우면 이름으로 검색)</label><input name="searchKeyword" value="${esc(it.searchKeyword)}" placeholder="예: 쌀 20kg"></div>
+                </div>
                 <div class="form-group"><label>메모</label><input name="memo" value="${esc(it.memo)}"></div>
                 ${isNew ? '' : `<div class="inv-item-actions">
                     <button type="button" class="btn outline-light btn-sm" data-act="receive">입고</button>
@@ -763,12 +1004,56 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </form>`, (m) => {
             const form = m.querySelector('#inv-edit-form');
+            // 칸 편집 (남은 양 방식)
+            let slots = it.slots.length ? it.slots.map(x => ({ ...x })) : [{ id: C.newSlotId(), name: '', spare: false, minLevel: 1, level: 0, madeAt: null }];
+            const slotBox = form.querySelector('#inv-slot-edit');
+            const readSlots = () => {
+                slotBox.querySelectorAll('.inv-slot-edit-row').forEach((row, i) => {
+                    const sl = slots[i];
+                    sl.name = row.querySelector('[data-f="name"]').value.trim();
+                    sl.spare = row.querySelector('[data-f="spare"]').checked;
+                    sl.minLevel = +row.querySelector('[data-f="min"]').value;
+                });
+            };
+            const drawSlots = () => {
+                slotBox.innerHTML = slots.map((sl, i) => `
+                    <div class="inv-slot-edit-row">
+                        <input data-f="name" value="${esc(sl.name)}" placeholder="${i === 0 ? '예: 1/2 밧드 · 냉장고' : '예: 1/6 밧드 · 포케 냉장고'}" aria-label="칸 이름">
+                        <label class="inv-spare-toggle"><input type="checkbox" data-f="spare"${sl.spare ? ' checked' : ''}><span>여분</span></label>
+                        <select data-f="min" aria-label="준비 기준">${MIN_LEVEL_TEXT.map((t, lv) => `<option value="${lv}"${lv === sl.minLevel ? ' selected' : ''}>${t.replace(' 준비', '')}</option>`).join('')}</select>
+                        <button type="button" class="inv-slot-del" data-slot-del="${i}" aria-label="칸 삭제"${slots.length === 1 ? ' disabled' : ''}>×</button>
+                    </div>`).join('');
+            };
+            drawSlots();
+            form.querySelector('#inv-slot-add').addEventListener('click', () => {
+                readSlots();
+                slots.push({ id: C.newSlotId(), name: '', spare: slots.length > 0, minLevel: slots.length > 0 ? 0 : 1, level: 0, madeAt: null });
+                drawSlots();
+                const inputs = slotBox.querySelectorAll('[data-f="name"]');
+                inputs[inputs.length - 1].focus();
+            });
+            slotBox.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-slot-del]');
+                if (!b || slots.length === 1) return;
+                readSlots();
+                slots.splice(+b.dataset.slotDel, 1);
+                drawSlots();
+            });
+            slotBox.addEventListener('change', (e) => {
+                // 여분을 켜면 기준을 '없으면'으로 맞춘다
+                if (e.target.dataset.f !== 'spare') return;
+                const row = e.target.closest('.inv-slot-edit-row');
+                row.querySelector('[data-f="min"]').value = e.target.checked ? '0' : '1';
+            });
             const syncVisibility = () => {
-                const mode = form.elements.trackMode.value;
+                const measure = form.elements.measure.value || 'count';
+                const mode = measure === 'level' ? 'level' : form.elements.trackMode.value;
                 const ptype = form.elements.purchaseType.value;
+                const stage = form.elements.stage.value;
+                const buy = stage === 'prep' || stage === 'ready' ? '' : 'buy';
                 form.querySelectorAll('[data-show]').forEach(el => {
-                    const k = el.dataset.show;
-                    el.hidden = !(k === mode || k === ptype);
+                    const keys = el.dataset.show.split(' ');
+                    el.hidden = !keys.some(k => k === mode || k === ptype || k === measure || k === buy);
                 });
             };
             form.addEventListener('change', syncVisibility);
@@ -782,20 +1067,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 const quantity = num(form.elements.quantity.value);
                 const threshold = num(form.elements.threshold.value);
                 const shelf = num(form.elements.shelfLifeDays.value);
+                const measure = form.elements.measure.value === 'level' ? 'level' : 'count';
+                readSlots();
+                if (measure === 'level' && slots.some(sl => !sl.name) && slots.length > 1) {
+                    toast('칸 이름을 모두 입력해 주세요. 예: 해동·염지, 1/2 밧드 · 냉장고', 'error');
+                    return;
+                }
                 const payload = {
+                    measure,
+                    stage: form.elements.stage.value || '',
+                    ...(measure === 'level' ? { slots: slots.map(sl => ({ id: sl.id, name: sl.name, spare: sl.spare, minLevel: sl.minLevel, level: sl.level, madeAt: sl.madeAt || null })) } : {}),
                     name,
                     category: form.elements.category.value,
                     location: form.elements.location.value,
                     unit: form.elements.unit.value.trim(),
                     quantity, threshold,
-                    trackMode: form.elements.trackMode.value,
+                    trackMode: measure === 'level' ? 'count' : form.elements.trackMode.value,
                     shelfLifeDays: shelf > 0 ? shelf : null,
                     purchaseType: form.elements.purchaseType.value,
                     purchaseSite: form.elements.purchaseSite.value.trim(),
                     purchaseUrl: form.elements.purchaseUrl.value.trim(),
                     searchKeyword: form.elements.searchKeyword.value.trim(),
                     memo: form.elements.memo.value.trim(),
-                    expiryDate: form.elements.trackMode.value === 'fresh' ? form.elements.expiryDate.value : '',
+                    expiryDate: measure === 'count' && form.elements.trackMode.value === 'fresh' ? form.elements.expiryDate.value : '',
                     orderState: it.orderState,
                     ...C.legacyFields(it.orderState, quantity, threshold),
                     updatedAt: FV.serverTimestamp(),
@@ -839,7 +1133,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const LOG_LABEL = { opened: '개봉', ordered: '주문함', received: '입고', disposed: '폐기' };
+    const LOG_LABEL = { made: '만들었음', opened: '개봉', ordered: '주문함', received: '입고', disposed: '폐기' };
     async function loadItemLogs(itemId) {
         try {
             const snap = await db.collection('inventoryLogs').where('itemId', '==', itemId).limit(30).get();
@@ -849,7 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const el = document.getElementById('inv-item-logs');
             if (!el || !logs.length) return;
             el.innerHTML = `<div class="inv-logs-title">최근 기록</div>` + logs.slice(0, 5).map(l =>
-                `<div>${mmdd(l.at)} ${hhmm(l.at)} ${LOG_LABEL[l.type] || esc(l.type)}${l.qty ? ` ${l.qty}` : ''}${l.site ? ` ${esc(l.site)}` : ''}${l.price ? ` ${won(l.price)}` : ''}${l.empName ? ` (${esc(l.empName)})` : ''}</div>`
+                `<div>${mmdd(l.at)} ${hhmm(l.at)} ${LOG_LABEL[l.type] || esc(l.type)}${l.slotName ? ` ${esc(l.slotName)}` : ''}${l.qty ? ` ${l.qty}` : ''}${l.site ? ` ${esc(l.site)}` : ''}${l.price ? ` ${won(l.price)}` : ''}${l.empName ? ` (${esc(l.empName)})` : ''}</div>`
             ).join('');
         } catch (e) { console.error(e); }
     }
@@ -913,6 +1207,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ---------- public ----------
     window.ykInventory = {
+        // 인수인계 화면의 [만들었음]: 누가 만들었는지 고르고 재고 칸도 가득으로
+        made(itemId, slotId) {
+            const it = state.byId[itemId];
+            const title = it ? C.slotTitle(it, it.slots.find(x => x.id === slotId)) : '재료';
+            openModal(`
+                <h3 class="inv-modal-title">${esc(title)} 만들었음</h3>
+                <p class="inv-muted">${slotId && it && it.measure === 'level' ? '재고의 이 칸이 ‘가득’으로 바뀌고 만든 시각이 기록됩니다.' : '인수인계에 만든 사람이 기록됩니다.'}</p>
+                <div class="form-group"><label>만든 사람</label><select id="inv-made-emp">${checkerOptions()}</select></div>
+                <div class="inv-modal-actions">
+                    <button class="btn outline-light" data-close>취소</button>
+                    <button class="btn primary" id="inv-made-save">만들었음</button>
+                </div>`, (m) => {
+                m.querySelector('#inv-made-save').addEventListener('click', async () => {
+                    const sel = m.querySelector('#inv-made-emp');
+                    if (!sel.value) { toast('만든 사람 이름을 선택해 주세요.', 'error'); sel.focus(); return; }
+                    localStorage.setItem(CHECKER_KEY, sel.value);
+                    const empName = sel.options[sel.selectedIndex].text;
+                    closeModal();
+                    await markMade(itemId, slotId, { empName });
+                });
+            });
+        },
         show() {
             state.visible = true;
             if (board) board.classList.add('board--inv');

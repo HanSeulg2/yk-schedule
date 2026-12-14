@@ -44,7 +44,105 @@
             orderState,
             memo: r.memo || '',
             expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(r.expiryDate || '') ? r.expiryDate : '',
+            measure: r.measure === 'level' ? 'level' : 'count',
+            stage: STAGES.includes(r.stage) ? r.stage : '',
+            slots: normalizeSlots(r),
         };
+    }
+
+    // ---------- 준비 재료 잔량 (measure: 'level') ----------
+    const STAGES = ['raw', 'prep', 'ready', 'product'];
+    const STAGE_LABEL = { raw: '원재료·물류', prep: '준비 재료', ready: '조리 완료', product: '완제품' };
+    const LEVEL_LABELS = ['없음', '¼', '½', '¾', '가득'];
+    const MAX_LEVEL = 4;
+    const clampInt = (v, lo, hi, dflt) => {
+        const n = parseInt(v, 10);
+        return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+    };
+    let slotSeq = 0;
+    function newSlotId() {
+        slotSeq++;
+        return 's' + Date.now().toString(36) + slotSeq.toString(36) + Math.random().toString(36).slice(2, 5);
+    }
+
+    function normalizeSlots(r) {
+        const raw = Array.isArray(r.slots) ? r.slots : [];
+        const slots = raw.filter(x => x && typeof x === 'object').map((x, i) => {
+            const spare = !!x.spare;
+            return {
+                id: x.id ? String(x.id) : 'slot' + i,
+                name: String(x.name || '').trim(),
+                spare,
+                minLevel: clampInt(x.minLevel, 0, MAX_LEVEL - 1, spare ? 0 : 1),
+                level: clampInt(x.level, 0, MAX_LEVEL, 0),
+                madeAt: x.madeAt || null,
+            };
+        });
+        if (r.measure === 'level' && !slots.length) {
+            slots.push({ id: 'slot0', name: '', spare: false, minLevel: 1, level: 0, madeAt: null });
+        }
+        return slots;
+    }
+
+    function levelLabel(n) { return LEVEL_LABELS[clampInt(n, 0, MAX_LEVEL, 0)]; }
+    function isInHouse(it) { return it.stage === 'prep' || it.stage === 'ready'; }
+    function slotNeeds(slot) { return slot.level <= slot.minLevel; }
+    function slotTitle(it, slot) {
+        if (!slot) return it.name;
+        return slot.name ? `${it.name} · ${slot.name}` : it.name;
+    }
+
+    // 지금 만들어야 하는 것 (칸 단위). 개수 방식의 준비/조리 완료 품목은 기준 미달이면 포함
+    function makeEntries(it) {
+        const out = [];
+        if (it.measure === 'level') {
+            it.slots.forEach(sl => {
+                if (!slotNeeds(sl)) return;
+                out.push({
+                    itemId: it.id, slotId: sl.id, name: it.name, slotName: sl.name, spare: sl.spare,
+                    level: sl.level, levelText: levelLabel(sl.level), stage: it.stage,
+                });
+            });
+        } else if (isInHouse(it) && it.quantity < it.threshold) {
+            out.push({
+                itemId: it.id, slotId: '', name: it.name, slotName: '', spare: false,
+                level: null, levelText: `${it.quantity}/${it.threshold}`, stage: it.stage,
+            });
+        }
+        return out;
+    }
+    function makeList(items) {
+        const out = [];
+        items.slice().sort(byCreated).forEach(it => { out.push(...makeEntries(it)); });
+        return out;
+    }
+
+    function applyMade(item, slotId, madeAt) {
+        return item.slots.map(sl => (sl.id === slotId ? { ...sl, level: MAX_LEVEL, madeAt } : { ...sl }));
+    }
+
+    const entryKey = (e) => `${e.itemId}|${e.slotId || ''}`;
+    // 아직 아무도 확인하지 않은 인수인계에 (만들었음 처리 안 된 채로) 있는 것은 다시 추천하지 않는다
+    function filterNewSuggestions(suggestions, handovers) {
+        const open = new Set();
+        (handovers || []).forEach(h => {
+            if (h.checkedBy && h.checkedBy.length) return;
+            const made = h.made || {};
+            (h.makeItems || []).forEach(e => { const k = entryKey(e); if (!made[k]) open.add(k); });
+        });
+        return suggestions.filter(e => !open.has(entryKey(e)));
+    }
+
+    function slotAgeInfo(item, slot, nowMs) {
+        const made = slot ? toMillis(slot.madeAt) : null;
+        if (made === null) return null;
+        const n = dayNumber(made, nowMs);
+        let level = 'ok';
+        if (item.shelfLifeDays) {
+            if (n > item.shelfLifeDays) level = 'danger';
+            else if (n === item.shelfLifeDays) level = 'warn';
+        }
+        return { label: `만든 지 ${n}일째`, level };
     }
 
     function legacyFields(orderState, qty, threshold) {
@@ -83,23 +181,43 @@
         return arr.map(({ key, title, items }) => ({ key, title, items }));
     }
 
-    // draft: { itemId: { qty:number, confirmed:boolean } }
+    // draft: { itemId: { qty:number, confirmed:boolean } | { levels:{slotId:n}, confirmed } }
     function computeCheckResult(items, draft) {
         const d = draft || {};
         const updates = [];
         const shortageIds = [];
         const clearedIds = [];
+        const handoverSuggest = [];
         let unconfirmed = 0;
         items.forEach(it => {
             const e = d[it.id];
             if (!e || !e.confirmed) { unconfirmed++; return; }
+            if (it.measure === 'level') {
+                const lv = e.levels || {};
+                const levelsBefore = {}, levelsAfter = {};
+                const slots = it.slots.map(sl => {
+                    const after = lv[sl.id] === undefined ? sl.level : clampInt(lv[sl.id], 0, MAX_LEVEL, sl.level);
+                    levelsBefore[sl.id] = sl.level;
+                    levelsAfter[sl.id] = after;
+                    return { ...sl, level: after };
+                });
+                const next = { ...it, slots };
+                updates.push({ id: it.id, name: it.name, measure: 'level', slots, levelsBefore, levelsAfter });
+                if (it.stage === 'ready') handoverSuggest.push(...makeEntries(next));
+                return;
+            }
             const after = Math.max(0, parseInt(e.qty, 10) || 0);
             updates.push({ id: it.id, name: it.name, before: it.quantity, after });
+            if (isInHouse(it)) {
+                if (it.stage === 'ready') handoverSuggest.push(...makeEntries({ ...it, quantity: after }));
+                if (it.orderState === 'needed') clearedIds.push(it.id);
+                return;
+            }
             if (it.orderState === 'ordered') return;
             if (after < it.threshold) shortageIds.push(it.id);
             else if (it.orderState === 'needed') clearedIds.push(it.id);
         });
-        return { updates, shortageIds, clearedIds, unconfirmed };
+        return { updates, shortageIds, clearedIds, unconfirmed, handoverSuggest };
     }
 
     function startOfDay(ms) {
@@ -198,6 +316,8 @@
     const api = {
         toMillis, escapeHtml, normalizeItem, legacyFields, groupForCheck,
         computeCheckResult, freshInfo, expiryInfo, countExpiring, searchUrls, groupForOrder, receivePatch,
+        STAGES, STAGE_LABEL, LEVEL_LABELS, MAX_LEVEL, levelLabel, isInHouse, slotNeeds, slotTitle,
+        makeList, makeEntries, applyMade, filterNewSuggestions, slotAgeInfo, newSlotId, entryKey,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.YKInvCore = api;

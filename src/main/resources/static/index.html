@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>YK Schedule</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,15 +11,17 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
     <!-- Cache busting parameter -->
-    <link rel="stylesheet" href="styles.css?v=1.56">
+    <link rel="stylesheet" href="styles.css?v=1.57">
     
     <!-- PWA Settings -->
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="YK Schedule">
-    <link rel="apple-touch-icon" href="icon.svg">
+    <meta name="apple-mobile-web-app-title" content="YK">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
 <body>
     <div class="ambient-bg">
@@ -836,6 +838,7 @@
             <div style="display: flex; flex-direction: column; gap: 0.8rem;">
                 <button id="nav-more-inventory" class="btn outline-light" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">📦</span> 재고 관리</button>
                 <button id="nav-more-rules" class="btn outline-light" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">📖</span> 매장 매뉴얼</button>
+                <button id="nav-more-install" class="btn outline-light" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">📲</span> 앱으로 설치</button>
                 <button id="nav-more-admin" class="btn primary" style="justify-content: flex-start; font-size: 1.1rem; padding: 1rem;"><span style="margin-right:1rem;">🔒</span> 관리자 모드</button>
             </div>
         </div>
@@ -870,6 +873,7 @@
     <script src="app.js?v=1.71"></script>
     <script src="inventory-core.js?v=1.3"></script>
     <script src="inventory.js?v=1.7"></script>
+    <script src="pwa-install.js?v=1.0"></script>
     
     <!-- PWA Service Worker Registration -->
     <script>

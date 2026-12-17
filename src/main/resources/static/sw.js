@@ -1,61 +1,52 @@
-const CACHE_NAME = 'yk-schedule-pwa-v2';
-const urlsToCache = [
+// YK Schedule 서비스 워커
+// - HTML/JS/CSS: 네트워크 우선 (항상 최신본), 오프라인일 때만 캐시 사용
+// - Firestore·Firebase 등 외부 요청: 손대지 않고 그대로 통과
+const CACHE_NAME = 'yk-schedule-pwa-v3';
+const PRECACHE = [
   '/',
   '/index.html',
-  '/styles.css',
-  '/app.js',
-  '/icon.svg'
+  '/manifest.json',
+  '/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png'
 ];
 
-// 설치 시 캐싱
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => {
-        return cache.addAll(urlsToCache);
-      })
+    caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE))
   );
   self.skipWaiting();
 });
 
-// 활성화 시 이전 캐시 삭제
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys().then(names => Promise.all(
+      names.filter(name => name !== CACHE_NAME).map(name => caches.delete(name))
+    ))
   );
   self.clients.claim();
 });
 
-// 네트워크 요청 시 캐시 먼저 확인 (오프라인 지원) -> Network First 로 변경 (항상 최신본 보장)
 self.addEventListener('fetch', event => {
-  // Firestore API 요청은 캐시하지 않고 통과
-  if (event.request.url.includes('firestore.googleapis.com')) {
-    return;
-  }
-  
+  const req = event.request;
+  // GET이 아니거나 다른 도메인(Firestore, CDN 등)은 브라우저 기본 동작에 맡김
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then(response => {
-        // 네트워크가 성공하면 캐시 업데이트 후 반환
-        const responseClone = response.clone();
-        caches.open(CACHE_NAME).then(cache => {
-          cache.put(event.request, responseClone);
-        });
+        if (response && response.ok && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+        }
         return response;
       })
-      .catch(() => {
-        // 네트워크가 실패하면(오프라인) 캐시에서 찾기
-        return caches.match(event.request).then(response => {
-          return response || caches.match('/index.html');
-        });
-      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then(cached =>
+          cached || (req.mode === 'navigate' ? caches.match('/index.html') : Response.error())
+        )
+      )
   );
 });

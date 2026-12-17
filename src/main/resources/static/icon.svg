@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <rect width="512" height="512" fill="#3b82f6" rx="100"/>
-    <text x="256" y="320" font-family="Arial" font-size="220" font-weight="bold" fill="white" text-anchor="middle">YK</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+ <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="100" y1="140" x2="420" y2="370"><stop offset="0" stop-color="#a5b4fc"/><stop offset="1" stop-color="#f9a8d4"/></linearGradient>
+ <radialGradient id="bg" cx="0.3" cy="0.2" r="1"><stop offset="0" stop-color="#1e293b"/><stop offset="1" stop-color="#0f172a"/></radialGradient></defs>
+ <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+ <g transform="translate(0 0) scale(1)" fill="none" stroke="url(#g)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M104 150 L178 262 L252 150 M178 262 L178 362"/>
+  <path d="M302 150 L302 362 M408 150 L310 258 L412 362"/>
+  <path d="M120 412 L392 412" stroke-width="14" stroke="#6366f1" opacity="0.9"/>
+ </g></svg>

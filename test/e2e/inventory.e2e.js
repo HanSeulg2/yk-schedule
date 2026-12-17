@@ -69,6 +69,8 @@ async function openInventory(page) {
             if (u.endsWith('.css') || u.includes('fonts.googleapis')) return route.fulfill({ contentType: 'text/css', body: '' });
             return route.fulfill({ contentType: 'application/javascript', body: '' });
         });
+        // 설치 안내 시트가 버튼을 가리지 않게 '나중에'를 누른 상태로 시작
+        await ctx.addInitScript(() => { try { localStorage.setItem('ykPwaInstallDismissedAt', String(Date.now())); } catch (e) {} });
         const page = await ctx.newPage();
         page.on('pageerror', e => errors.push(String(e)));
         page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

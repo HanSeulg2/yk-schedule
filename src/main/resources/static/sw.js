@@ -1,7 +1,7 @@
 // YK Schedule 서비스 워커
 // - HTML/JS/CSS: 네트워크 우선 (항상 최신본), 오프라인일 때만 캐시 사용
 // - Firestore·Firebase 등 외부 요청: 손대지 않고 그대로 통과
-const CACHE_NAME = 'yk-schedule-pwa-v3';
+const CACHE_NAME = 'yk-schedule-pwa-v4';
 const PRECACHE = [
   '/',
   '/index.html',

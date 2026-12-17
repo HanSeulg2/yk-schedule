@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const toast = document.createElement('div');
         toast.style.cssText = `
             background: ${type === 'success' ? 'var(--primary)' : 'var(--danger)'};
-            color: white;
+            color: ${type === 'success' ? 'var(--on-hl)' : '#fff'};
             padding: 12px 24px;
             border-radius: 8px;
             font-weight: 500;
@@ -519,9 +519,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (handoverRulesDisplay) {
                 let displayHtml = content
-                    .replace(/영칼로리포케 부산경성대부경대점 기본 규칙/g, '<strong style="font-size: 1.1rem; color: var(--primary);">영칼로리포케 부산경성대부경대점 기본 규칙</strong>')
-                    .replace(/\[위생\]/g, '<strong style="color: #10b981;">[위생]</strong>')
-                    .replace(/\[복지\]/g, '<strong style="color: #3b82f6;">[복지]</strong>')
+                    .replace(/영칼로리포케 부산경성대부경대점 기본 규칙/g, '<strong style="font-size: 1.1rem; color: var(--hl-text);">영칼로리포케 부산경성대부경대점 기본 규칙</strong>')
+                    .replace(/\[위생\]/g, '<strong style="color: var(--success);">[위생]</strong>')
+                    .replace(/\[복지\]/g, '<strong style="color: var(--sat);">[복지]</strong>')
                     .replace(/🚫무단 취식 적발 시 알바비 차감🚫/g, '<strong style="color: var(--danger);">🚫무단 취식 적발 시 알바비 차감🚫</strong>');
                 handoverRulesDisplay.innerHTML = displayHtml;
             }
@@ -531,9 +531,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (handoverClosingDisplay) {
                 let displayClosingHtml = closing
-                    .replace(/🪟 홀/g, '<strong style="color: #3b82f6;">🪟 홀</strong>')
-                    .replace(/🍳 주방/g, '<strong style="color: #f59e0b;">🍳 주방</strong>')
-                    .replace(/✅ 마무리/g, '<strong style="color: #ec4899;">✅ 마무리</strong>');
+                    .replace(/🪟 홀/g, '<strong style="color: var(--sat);">🪟 홀</strong>')
+                    .replace(/🍳 주방/g, '<strong style="color: #b45309;">🍳 주방</strong>')
+                    .replace(/✅ 마무리/g, '<strong style="color: var(--danger-text);">✅ 마무리</strong>');
                 handoverClosingDisplay.innerHTML = displayClosingHtml;
             }
             if (adminClosingInput && document.activeElement !== adminClosingInput) {
@@ -597,9 +597,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         presets.forEach(p => {
             const li = document.createElement('li');
-            li.style = 'display:flex; justify-content:space-between; align-items:center; padding: 0.6rem; background:rgba(255,255,255,0.05); border-radius:4px; margin-bottom:0.3rem;';
+            li.style = 'display:flex; justify-content:space-between; align-items:center; padding: 0.6rem; background:color-mix(in srgb, var(--ink) 5%, transparent); border-radius:4px; margin-bottom:0.3rem;';
             li.innerHTML = `
-                <div style="font-size: 0.95rem; color: white;">
+                <div style="font-size: 0.95rem; color: var(--ink);">
                     <strong>${p.name}</strong> <span style="color:var(--text-muted); margin-left:0.5rem; font-size:0.85rem;">${p.start} ~ ${p.end}</span>
                 </div>
                 <button class="delete-preset-btn btn outline-danger btn-sm" data-id="${p.id}" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;">삭제</button>
@@ -901,7 +901,7 @@ document.addEventListener('DOMContentLoaded', () => {
             li.style.justifyContent = 'space-between';
             li.style.alignItems = 'center';
             li.style.padding = '0.5rem';
-            li.style.borderBottom = '1px solid rgba(255,255,255,0.1)';
+            li.style.borderBottom = '1px solid color-mix(in srgb, var(--ink) 10%, transparent)';
             li.innerHTML = `
                 <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     <strong>${p.name}</strong> <span style="color:var(--text-muted); font-size:0.85rem; margin-left:0.5rem;">${p.start} ~ ${p.end}</span>
@@ -1445,7 +1445,7 @@ document.addEventListener('DOMContentLoaded', () => {
             categoryListEl.innerHTML = '';
             inventoryCategories.forEach(cat => {
                 const li = document.createElement('li');
-                li.style.cssText = 'padding: 0.8rem; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center;';
+                li.style.cssText = 'padding: 0.8rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent); display: flex; justify-content: space-between; align-items: center;';
                 li.innerHTML = `
                     <span>${cat}</span>
                     <button class="btn text" style="color: var(--danger); padding: 0.2rem 0.5rem;" onclick="deleteInventoryCategory('${cat}')">삭제</button>
@@ -1543,7 +1543,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button class="btn outline-danger btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="deleteDisposalRecord('${data.id}')">삭제</button>
                     </div>
                     <div style="font-size: 1.1rem; font-weight: bold; margin-bottom: 0.3rem;">${data.name} <span style="font-size:0.9rem; color:var(--text-muted); font-weight:normal;">(수량: ${data.quantity || 0})</span></div>
-                    <div style="background: rgba(0,0,0,0.3); padding: 0.8rem; border-radius: 4px; border-left: 2px solid var(--danger); font-size: 0.85rem; color: #ddd; margin-top: 0.5rem;">${data.memo || '사유 없음'}</div>
+                    <div style="background: var(--surface-0); padding: 0.8rem; border-radius: 4px; border-left: 2px solid var(--danger); font-size: 0.85rem; color: var(--ink); margin-top: 0.5rem;">${data.memo || '사유 없음'}</div>
                 `;
                 mobileList.appendChild(card);
             }
@@ -1702,14 +1702,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             
             const checkedByStr = isChecked 
-                ? `<div style="font-size: 0.8rem; color: #10b981;">✅ 확인자: ${item.checkedBy.join(', ')}</div>`
+                ? `<div style="font-size: 0.8rem; color: var(--success);">✅ 확인자: ${item.checkedBy.join(', ')}</div>`
                 : `<div style="font-size: 0.8rem; color: var(--danger); font-weight: bold;">🔴 미확인</div>`;
             
             card.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-weight: 600; font-size: 0.95rem; color: ${!isChecked ? 'var(--danger)' : 'white'};">${item.empName} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${timeStr})</span></span>
+                    <span style="font-weight: 600; font-size: 0.95rem; color: ${!isChecked ? 'var(--danger-text)' : 'var(--ink)'};">${item.empName} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${timeStr})</span></span>
                 </div>
-                <div style="background: rgba(0,0,0,0.3); padding: 0.8rem; border-radius: 4px; border-left: 2px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.85rem;">${handoverBodyHtml(item)}</div>
+                <div style="background: var(--surface-0); padding: 0.8rem; border-radius: 4px; border-left: 2px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.85rem;">${handoverBodyHtml(item)}</div>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.3rem;">
                     ${checkedByStr}
                     <button class="btn ${!isChecked ? 'primary' : 'outline-light'} btn-sm" onclick="checkHandover('${item.id}')" style="font-size: 0.75rem; padding: 2px 8px;">✅ 확인</button>
@@ -1779,8 +1779,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const isToday = dateKey === todayStr;
             
             groupHeader.innerHTML = `
-                <h4 style="color: white; margin: 0; font-size: 1.1rem; font-weight: 600;">📅 ${dateKey}</h4>
-                ${isToday ? '<span style="background: var(--primary); color: white; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold;">오늘</span>' : ''}
+                <h4 style="color: var(--ink); margin: 0; font-size: 1.1rem; font-weight: 600;">📅 ${dateKey}</h4>
+                ${isToday ? '<span style="background: var(--primary); color: var(--on-hl); padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold;">오늘</span>' : ''}
             `;
             handoverListContainer.appendChild(groupHeader);
             
@@ -1806,19 +1806,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 
                 const checkedByStr = isChecked 
-                    ? `<div style="font-size: 0.85rem; color: #10b981; font-weight: 500;">✅ 확인자: ${item.checkedBy.join(', ')}</div>`
+                    ? `<div style="font-size: 0.85rem; color: var(--success); font-weight: 500;">✅ 확인자: ${item.checkedBy.join(', ')}</div>`
                     : `<div style="font-size: 0.85rem; color: var(--danger); font-weight: bold; display: flex; align-items: center; gap: 0.3rem;"><span>🔴</span> 아직 아무도 확인하지 않음!</div>`;
                 
                 card.innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <span style="font-weight: 600; font-size: 1.05rem; color: ${!isChecked ? 'var(--danger)' : 'white'};">${item.empName}</span>
-                            <span style="font-size: 0.85rem; color: var(--text-muted); background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px;">${item._timeStr} 작성</span>
+                            <span style="font-weight: 600; font-size: 1.05rem; color: ${!isChecked ? 'var(--danger-text)' : 'var(--ink)'};">${item.empName}</span>
+                            <span style="font-size: 0.85rem; color: var(--text-muted); background: color-mix(in srgb, var(--ink) 10%, transparent); padding: 2px 6px; border-radius: 4px;">${item._timeStr} 작성</span>
                         </div>
                         <button class="btn outline-danger btn-sm" onclick="deleteHandover('${item.id}')" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">삭제</button>
                     </div>
                     
-                    <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 6px; border-left: 3px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5;">${handoverBodyHtml(item)}</div>
+                    <div style="background: var(--surface-0); padding: 1rem; border-radius: 6px; border-left: 3px solid ${!isChecked ? 'var(--danger)' : 'var(--primary)'}; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5;">${handoverBodyHtml(item)}</div>
                     
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem;">
                         ${checkedByStr}
@@ -1972,11 +1972,11 @@ document.addEventListener('DOMContentLoaded', () => {
         
         editingWageHistory.forEach((h, index) => {
             const item = document.createElement('div');
-            item.style = 'display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);';
+            item.style = 'display: flex; justify-content: space-between; align-items: center; background: color-mix(in srgb, var(--ink) 5%, transparent); padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);';
             item.innerHTML = `
                 <div style="display:flex; gap: 0.5rem; align-items:center;">
-                    <span style="color:var(--text-muted); font-size: 0.8rem; background:rgba(0,0,0,0.3); padding:2px 4px; border-radius:3px;">${h.startDate}</span>
-                    <span style="color:white; font-size: 0.95rem; font-weight:600;">${h.wage.toLocaleString()}원</span>
+                    <span style="color:var(--text-muted); font-size: 0.8rem; background:var(--surface-0); padding:2px 4px; border-radius:3px;">${h.startDate}</span>
+                    <span style="color: var(--ink); font-size: 0.95rem; font-weight:600;">${h.wage.toLocaleString()}원</span>
                 </div>
                 <button class="delete-wage-btn" style="background:transparent; border:none; color:var(--danger); cursor:pointer; font-size:1.2rem; line-height:1; padding:0 4px;">&times;</button>
             `;
@@ -2457,8 +2457,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (isToday) th.classList.add('today-header');
             
             let dateColor = '';
-            if (d.getDay() === 0 || isPublicHoliday(dateStr)) dateColor = 'color: #ef4444;';
-            else if (d.getDay() === 6) dateColor = 'color: #3b82f6;';
+            if (d.getDay() === 0 || isPublicHoliday(dateStr)) dateColor = 'color: var(--danger-text);';
+            else if (d.getDay() === 6) dateColor = 'color: var(--sat);';
             
             th.innerHTML = `<div style="${dateColor}">${getDayName(d)}</div><div style="font-size:0.8rem;margin-top:0.2rem;">${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}</div>`;
             trHeader.appendChild(th);
@@ -2565,7 +2565,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${getAvatarHtml(sched.empName, sched.color1, sched.color2).replace('24px', '18px').replace('24px', '18px').replace('0.75rem', '0.6rem')}
                         <div style="display:flex; flex-direction:column; overflow:hidden;">
                             <span style="font-weight:600; font-size:0.75rem; line-height:1; margin-bottom:1px;">${escHtml(sched.empName)}</span>
-                            <span style="font-size:0.65rem; color:rgba(255,255,255,0.7); line-height:1;">${escHtml(sched.start)}</span>
+                            <span style="font-size:0.65rem; color:color-mix(in srgb, var(--ink) 70%, transparent); line-height:1;">${escHtml(sched.start)}</span>
                         </div>
                     </div>
                 `;
@@ -2676,7 +2676,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${getAvatarHtml(sched.empName, sched.color1, sched.color2).replace('24px', '18px').replace('24px', '18px').replace('0.75rem', '0.6rem')}
                         <div style="display:flex; flex-direction:column; overflow:hidden;">
                             <span style="font-weight:600; font-size:0.75rem; line-height:1; margin-bottom:1px;">${sched.empName}</span>
-                            <span style="font-size:0.65rem; color:rgba(255,255,255,0.7); line-height:1;">${sched.start}</span>
+                            <span style="font-size:0.65rem; color:color-mix(in srgb, var(--ink) 70%, transparent); line-height:1;">${sched.start}</span>
                         </div>
                     </div>
                 `;
@@ -3009,17 +3009,17 @@ document.addEventListener('DOMContentLoaded', () => {
             
             const appliesAllowance = emp.applyHolidayAllowance !== false;
             const badgeHtml = appliesAllowance 
-                ? '<span style="background: rgba(16, 185, 129, 0.2); color: #10b981; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;">ON</span>' 
-                : '<span style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;">OFF</span>';
+                ? '<span style="background: rgba(16, 185, 129, 0.2); color: var(--success); padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;">ON</span>' 
+                : '<span style="background: rgba(239, 68, 68, 0.2); color: var(--danger-text); padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;">OFF</span>';
 
             const salaryAmountHtml = emp.excludeSalary 
                 ? `<span style="text-decoration: line-through; color: var(--text-muted);">${Math.round(estimatedSalary).toLocaleString()}원</span>
-                   <span style="display: block; font-size: 0.8rem; color: #10b981; margin-top: 2px;">(절감액)</span>`
+                   <span style="display: block; font-size: 0.8rem; color: var(--success); margin-top: 2px;">(절감액)</span>`
                 : `${Math.round(estimatedSalary).toLocaleString()}원`;
 
             tr.innerHTML = `
                 <td class="emp-name-col" style="border-left: 4px solid ${emp.color1}">
-                    <strong style="display: flex; align-items: center;">${emp.name}${emp.isResigned ? '<span style="background: var(--danger); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">퇴사</span>' : ''}${emp.excludeSalary ? '<span style="background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">급여제외</span>' : ''}</strong><br>
+                    <strong style="display: flex; align-items: center;">${emp.name}${emp.isResigned ? '<span style="background: var(--danger); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">퇴사</span>' : ''}${emp.excludeSalary ? '<span style="background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">급여제외</span>' : ''}</strong><br>
                     <span style="font-size:0.8rem; color:var(--text-muted)">${rawData.wage.toLocaleString()}원/시</span>
                 </td>
                 <td>${rawData.totalGross.toFixed(1)}시간</td>
@@ -3046,20 +3046,20 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="font-weight: 600; font-size: 1.1rem;">
                             ${emp.name}
                             ${emp.isResigned ? '<span style="background: var(--danger); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">퇴사</span>' : ''}
-                            ${emp.excludeSalary ? '<span style="background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">급여제외</span>' : ''}
+                            ${emp.excludeSalary ? '<span style="background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 0.5rem;">급여제외</span>' : ''}
                         </div>
                         <div style="font-size:0.85rem; color:var(--text-muted);">${rawData.wage.toLocaleString()}원/시</div>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 0.9rem; margin-top: 0.5rem;">
                         <span style="color: var(--text-muted);">순 근무시간:</span>
-                        <strong style="color: white;">${rawData.totalNet.toFixed(1)}시간</strong>
+                        <strong style="color: var(--ink);">${rawData.totalNet.toFixed(1)}시간</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 0.9rem;">
                         <span style="color: var(--text-muted);">주휴수당:</span>
-                        <span style="color: #10b981;">${badgeHtml} +${emp.excludeSalary ? 0 : Math.round(rawData.totalAllowance).toLocaleString()}원</span>
+                        <span style="color: var(--success);">${badgeHtml} +${emp.excludeSalary ? 0 : Math.round(rawData.totalAllowance).toLocaleString()}원</span>
                     </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 1.1rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed rgba(255,255,255,0.1);">
-                        <span style="color: white;">예상 월급:</span>
+                    <div style="display: flex; justify-content: space-between; font-size: 1.1rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed color-mix(in srgb, var(--ink) 10%, transparent);">
+                        <span style="color: var(--ink);">예상 월급:</span>
                         <strong style="color: var(--accent);">${salaryAmountHtml}</strong>
                     </div>
                 `;
@@ -3099,9 +3099,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (diff > 0) {
                     statsCompareText.innerHTML = `<span style="color: var(--danger);">${percent.toFixed(1)}% 증가 🔺</span>`;
                 } else if (diff < 0) {
-                    statsCompareText.innerHTML = `<span style="color: var(--primary);">${percent.toFixed(1)}% 감소 🔻</span>`;
+                    statsCompareText.innerHTML = `<span style="color: var(--hl-text);">${percent.toFixed(1)}% 감소 🔻</span>`;
                 } else {
-                    statsCompareText.innerHTML = `<span style="color: white;">전월과 동일 (-)</span>`;
+                    statsCompareText.innerHTML = `<span style="color: var(--ink);">전월과 동일 (-)</span>`;
                 }
             }
 
@@ -3137,8 +3137,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         {
                             label: '기본 급여',
                             data: dataBase,
-                            backgroundColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(243, 198, 81, 0.8)' : 'rgba(255, 255, 255, 0.2)'),
-                            borderColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(243, 198, 81, 1)' : 'rgba(255, 255, 255, 0.4)'),
+                            backgroundColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(26, 217, 111, 0.85)' : 'rgba(0, 0, 0, 0.16)'),
+                            borderColor: dataBase.map((val, idx) => idx === 5 ? 'rgba(8, 137, 63, 1)' : 'rgba(0, 0, 0, 0.32)'),
                             borderWidth: 1,
                             borderRadius: dataAllowance.map(a => a > 0 ? 0 : 6)
                         },
@@ -3156,7 +3156,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
-                        legend: { display: true, labels: { color: 'rgba(255,255,255,0.7)' } },
+                        legend: { display: true, labels: { color: 'rgba(0, 0, 0, 0.56)' } },
                         tooltip: {
                             mode: 'index',
                             intersect: false,
@@ -3171,14 +3171,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         x: {
                             stacked: true,
                             grid: { display: false },
-                            ticks: { color: 'rgba(255, 255, 255, 0.7)', padding: 10 }
+                            ticks: { color: 'rgba(0, 0, 0, 0.56)', padding: 10 }
                         },
                         y: {
                             stacked: true,
                             beginAtZero: true,
-                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            grid: { color: 'rgba(0, 0, 0, 0.08)' },
                             ticks: {
-                                color: 'rgba(255, 255, 255, 0.7)',
+                                color: 'rgba(0, 0, 0, 0.56)',
                                 callback: function(value) {
                                     return (value / 10000).toLocaleString() + '만';
                                 }
@@ -3231,15 +3231,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     scales: {
                         y: { 
                             beginAtZero: true, 
-                            grid: { color: 'rgba(255,255,255,0.1)' }, 
+                            grid: { color: 'rgba(0, 0, 0, 0.08)' }, 
                             ticks: { 
-                                color: 'rgba(255,255,255,0.7)',
+                                color: 'rgba(0, 0, 0, 0.56)',
                                 callback: function(value) { return (value / 10000).toLocaleString() + '만'; }
                             } 
                         },
                         x: { 
                             grid: { display: false }, 
-                            ticks: { color: 'rgba(255,255,255,0.7)', padding: 10 } 
+                            ticks: { color: 'rgba(0, 0, 0, 0.56)', padding: 10 } 
                         }
                     }
                 }
@@ -3355,7 +3355,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 div.innerHTML = `
                     <div class="payslip-daily-left">
                         <div class="payslip-date-badge" style="background: color-mix(in srgb, var(--hl) 10%, transparent);">
-                            <span class="day" style="color:#f3c651; font-size: 0.9rem;">${w.weekNo}주</span>
+                            <span class="day" style="color:var(--hl-text); font-size: 0.9rem;">${w.weekNo}주</span>
                         </div>
                         <div class="payslip-time-info">
                             <span class="time">총 ${w.hours.toFixed(1)}시간 근무</span>

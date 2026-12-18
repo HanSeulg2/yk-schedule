@@ -20,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
         tab: 'check',
         adminUnlocked: false,
         summary: null,
+        zone: null,      // 점검 중인 구역 key (null이면 구역 목록)
+        openId: null,    // 타일에서 수량을 고치려고 펼친 품목
         search: '',
         visible: false,
     };
@@ -204,13 +206,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ================= 점검 =================
-    function roundText() {
-        const done = state.todayChecks.length;
+    // ---------- 구역 ----------
+    const zones = () => C.groupForCheck(state.items, state.config.locations);
+    function currentZone() {
+        if (!state.zone) return null;
+        return zones().find(z => z.key === state.zone) || null;
+    }
+    const zoneDoneCount = (z) => C.zoneChecks(z, state.todayChecks).length;
+    const zoneIsDone = (z) => zoneDoneCount(z) >= state.config.checksPerDay;
+    function lastZoneCheck(z) {
+        const arr = C.zoneChecks(z, state.todayChecks);
+        return arr[arr.length - 1] || null;
+    }
+    function zoneRoundText(z) {
+        const done = zoneDoneCount(z);
         const per = state.config.checksPerDay;
-        const last = state.todayChecks[done - 1];
-        if (!done) return `오늘 점검 0/${per}회`;
-        const who = last ? `${hhmm(last.checkedAt)} ${esc(last.checkerName || '')}` : '';
-        return `오늘 점검 ${Math.min(done, per)}/${per}회 <span class="inv-muted">마지막 ${who}</span>`;
+        const last = lastZoneCheck(z);
+        if (!last) return `오늘 0/${per}회`;
+        return `오늘 ${Math.min(done, per)}/${per}회 <span class="inv-muted">마지막 ${hhmm(last.checkedAt)} ${esc(last.checkerName || '')}</span>`;
+    }
+    function openZone(key) {
+        state.zone = key;
+        state.openId = null;
+        state.summary = null;
+        renderCheck();
+        window.scrollTo({ top: 0 });
+    }
+    function closeZone() {
+        state.zone = null;
+        state.openId = null;
+        renderCheck();
+        window.scrollTo({ top: 0 });
     }
 
     function checkerOptions() {
@@ -255,42 +281,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function rowHtml(it) {
         if (it.measure === 'level') return levelRowHtml(it);
+        return tileHtml(it);
+    }
+
+    // 구역 안 품목 타일: 평소엔 이름과 수량만, 누르면 펼쳐서 숫자를 고친다
+    function tileHtml(it) {
         const e = draft.items[it.id];
+        const touched = C.isTouched(e);
         const qty = draftQty(it);
-        const confirmed = !!(e && e.confirmed);
         const short = qty < it.threshold;
+        const open = state.openId === it.id;
         const shortLabel = C.isInHouse(it) ? '만들기' : '부족';
         const fresh = C.freshInfo(it, Date.now());
         const exp = C.expiryInfo(it, Date.now());
         const expCls = exp && exp.level === 'danger' ? ' is-expiring' : (exp && exp.level === 'warn' ? ' is-expiry-warn' : '');
-        const unit = it.unit ? `<span class="inv-unit">${esc(it.unit)}</span>` : '';
-        const ordered = it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : '';
+        const unit = it.unit ? ` ${esc(it.unit)}` : '';
+        let tag = '';
+        if (short) tag = `<span class="inv-tile-tag short">${shortLabel}</span>`;
+        else if (touched) tag = `<span class="inv-tile-tag fixed">고침</span>`;
         return `
-        <div class="inv-row${confirmed ? ' is-confirmed' : ''}${short ? ' is-short' : ''}${expCls}" data-id="${esc(it.id)}">
-            <div class="inv-row-main">
-                <div class="inv-row-name">${esc(it.name)}${unit}</div>
+        <div class="inv-row inv-tile${touched ? ' is-touched' : ''}${short ? ' is-short' : ''}${open ? ' is-open' : ''}${expCls}" data-id="${esc(it.id)}">
+            <button type="button" class="inv-tile-face" data-act="tile" aria-expanded="${open}">
+                <span class="inv-row-name">${esc(it.name)}</span>
+                <span class="inv-tile-q"><span class="inv-tile-when">${touched ? '지금' : '지난번'}</span> <b>${qty}</b>${unit} · 기준 ${it.threshold}</span>
+                ${exp ? `<span class="inv-exp ${exp.level}">${esc(exp.label)}</span>` : ''}
+                ${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}
+                ${tag}
+            </button>
+            ${open ? `
+            <div class="inv-tile-edit">
                 <div class="inv-row-meta">
-                    <span>기준 ${it.threshold}</span>
-                    <span class="inv-flag short">${shortLabel}</span>
-                    ${ordered}
-                    ${exp ? `<span class="inv-exp ${exp.level}">${esc(exp.label)}</span>` : ''}
-                    ${fresh ? `<span class="inv-fresh ${fresh.level}">${esc(fresh.label)}</span><button class="inv-open-btn" data-act="open">개봉</button>` : ''}
+                    ${fresh ? `<span class="inv-fresh ${fresh.level}">${esc(fresh.label)}</span><button type="button" class="inv-open-btn" data-act="open">개봉</button>` : ''}
                     <button type="button" class="inv-setup-btn" data-act="setup" aria-label="${esc(it.name)} 세는 방식 설정">설정</button>
                 </div>
-            </div>
-            <div class="inv-stepper">
-                <button type="button" data-act="dec" aria-label="${esc(it.name)} 하나 줄이기">−</button>
-                <input type="text" inputmode="numeric" pattern="[0-9]*" value="${qty}" data-act="qty" aria-label="${esc(it.name)} 수량">
-                <button type="button" data-act="inc" aria-label="${esc(it.name)} 하나 늘리기">+</button>
-            </div>
-            <button type="button" class="inv-confirm" data-act="confirm" aria-pressed="${confirmed}" aria-label="${esc(it.name)} 확인">✓</button>
+                <div class="inv-stepper">
+                    <button type="button" data-act="dec" aria-label="${esc(it.name)} 하나 줄이기">−</button>
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${qty}" data-act="qty" aria-label="${esc(it.name)} 수량">
+                    <button type="button" data-act="inc" aria-label="${esc(it.name)} 하나 늘리기">+</button>
+                </div>
+            </div>` : ''}
         </div>`;
-    }
-
-    function progress() {
-        const total = state.items.length;
-        const done = state.items.filter(i => draft.items[i.id] && draft.items[i.id].confirmed).length;
-        return { total, done };
     }
 
     function renderCheck() {
@@ -304,84 +334,144 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>`;
             return;
         }
-        const groups = C.groupForCheck(state.items, state.config.locations);
-        const p = progress();
-        const summary = state.summary ? `
+        const z = currentZone();
+        if (z) renderZone(z);
+        else { state.zone = null; renderZoneList(); }
+    }
+
+    function summaryHtml() {
+        const sm = state.summary;
+        if (!sm) return '';
+        const next = sm.nextKey ? zones().find(z => z.key === sm.nextKey && !zoneIsDone(z)) : null;
+        return `
             <div class="inv-summary">
                 <div>
-                    <strong>점검을 완료했습니다.</strong>
-                    <div class="inv-muted">${state.summary.count}개 품목 저장${state.summary.shortage ? `, 부족 ${state.summary.shortage}개를 주문 목록에 올렸습니다.` : ', 주문할 품목은 없습니다.'}</div>
+                    <strong>${esc(sm.zoneTitle)} 점검을 저장했습니다.</strong>
+                    <div class="inv-muted">${sm.count}개 품목${sm.shortage ? `, 부족 ${sm.shortage}개를 주문 목록에 올렸습니다.` : ', 주문할 품목은 없습니다.'}</div>
                 </div>
-                ${state.summary.shortage ? `<button class="btn outline-light" data-act="go-order">주문 목록 보기</button>` : ''}
+                ${next ? `<button class="btn primary" data-act="zone" data-zone="${esc(next.key)}">다음: ${esc(next.title)} 점검하기</button>` : ''}
+                ${sm.shortage ? `<button class="btn outline-light" data-act="go-order">주문 목록 보기</button>` : ''}
                 <button class="inv-x" data-act="close-summary" aria-label="닫기">×</button>
-            </div>` : '';
+            </div>`;
+    }
+
+    function renderZoneList() {
+        const el = panes.check;
+        const zs = zones();
+        const done = zs.filter(zoneIsDone);
+        const left = zs.filter(z => !zoneIsDone(z)).reduce((n, z) => n + z.items.length, 0);
+        const now = Date.now();
         el.innerHTML = `
-            ${summary}
+            ${summaryHtml()}
             ${handoverSuggestHtml()}
             ${makeListHtml()}
+            <section class="inv-zone-today" aria-live="polite">
+                <h3>${done.length === zs.length ? '오늘 점검할 구역을 모두 봤어요' : `오늘 점검할 구역 ${zs.length}곳 중 ${done.length}곳 끝`}</h3>
+                <p class="inv-muted">${left ? `남은 품목 ${left}개 · 구역 하나씩 나눠서 해도 돼요` : `하루 ${state.config.checksPerDay}회 기준`}</p>
+                <div class="inv-progress-track"><div class="inv-progress-bar" style="width:${zs.length ? (done.length / zs.length) * 100 : 0}%"></div></div>
+            </section>
+            ${(() => { const n = C.countExpiring(state.items, now); return n ? `<div class="inv-exp-alert" role="status">유통기한이 지났거나 2일 안에 끝나는 품목이 ${n}개 있습니다. 표시된 구역을 먼저 확인해 주세요.</div>` : ''; })()}
+            <div class="inv-zones">
+                ${zs.map(z => {
+                    const isDone = zoneIsDone(z);
+                    const last = lastZoneCheck(z);
+                    const short = z.items.filter(i => i.orderState === 'needed').length;
+                    const expN = C.countExpiring(z.items, now);
+                    const touched = z.items.filter(i => C.isTouched(draft.items[i.id])).length;
+                    const per = state.config.checksPerDay;
+                    const bits = [`${z.items.length}개`];
+                    if (last) bits.push(`${hhmm(last.checkedAt)} ${esc(last.checkerName || '')}`);
+                    if (per > 1) bits.push(`오늘 ${Math.min(zoneDoneCount(z), per)}/${per}회`);
+                    if (short) bits.push(`<span class="inv-zone-warn">부족 ${short}</span>`);
+                    if (expN) bits.push(`<span class="inv-zone-warn">유통기한 임박 ${expN}</span>`);
+                    if (touched && !isDone) bits.push(`<span class="inv-zone-draft">세던 중 ${touched}개</span>`);
+                    return `
+                    <button type="button" class="inv-zone${isDone ? ' is-done' : ''}" data-act="zone" data-zone="${esc(z.key)}">
+                        <span class="inv-zone-main">
+                            <span class="inv-zone-name">${esc(z.title)}</span>
+                            <span class="inv-zone-sub">${bits.join(' · ')}</span>
+                        </span>
+                        <span class="inv-zone-go">${isDone ? '완료 ✓' : (touched ? '이어서 하기' : '점검하기')}</span>
+                    </button>`;
+                }).join('')}
+            </div>
+            <button type="button" class="inv-add-prep" data-act="add-prep">+ 준비 재료 추가</button>
+            <p class="inv-hint inv-add-prep-hint">개수로 세기 어려운 재료는 각 품목의 [설정]에서 <strong>남은 양</strong>으로 바꾸고 손질 단계·용기별 칸을 만들 수 있어요.</p>`;
+    }
+
+    function zoneFootText(z) {
+        const untouched = z.items.filter(i => !C.isTouched(draft.items[i.id])).length;
+        const fixed = z.items.length - untouched;
+        return {
+            note: fixed ? `고친 품목 ${fixed}개` : '바뀐 것이 없으면 바로 저장해도 돼요',
+            btn: untouched && fixed ? `나머지 ${untouched}개는 그대로 두고 저장` : (fixed ? `${z.title} 저장` : '모두 지난번 그대로 저장'),
+        };
+    }
+
+    function renderZone(z) {
+        const el = panes.check;
+        const ft = zoneFootText(z);
+        el.innerHTML = `
+            <div class="inv-zone-top">
+                <button type="button" class="inv-back" data-act="zone-back">‹ 구역 목록</button>
+                <h3 class="inv-zone-title">${esc(z.title)}</h3>
+            </div>
             <div class="inv-check-head">
                 <label class="inv-checker">점검자
                     <select id="inv-checker">${checkerOptions()}</select>
                 </label>
-                <div class="inv-round">${roundText()}</div>
+                <div class="inv-round">${zoneRoundText(z)}</div>
             </div>
-            ${(() => { const n = C.countExpiring(state.items, Date.now()); return n ? `<div class="inv-exp-alert" role="status">유통기한이 지났거나 2일 안에 끝나는 품목이 ${n}개 있습니다. 빨간색으로 표시된 품목을 먼저 확인해 주세요.</div>` : ''; })()}
-            <div class="inv-progress" aria-live="polite">
-                <div class="inv-progress-track"><div class="inv-progress-bar" style="width:${p.total ? (p.done / p.total) * 100 : 0}%"></div></div>
-                <span class="inv-progress-text">${p.done} / ${p.total} 확인</span>
+            <p class="inv-zone-hint">지난번과 같으면 그냥 두세요. <strong>줄어든 것만 눌러서</strong> 숫자를 고치면 됩니다.</p>
+            <div class="inv-tiles">
+                ${z.items.map(rowHtml).join('')}
             </div>
-            ${groups.map(g => {
-                const gDone = g.items.filter(i => draft.items[i.id] && draft.items[i.id].confirmed).length;
-                return `
-                <div class="inv-group" data-group="${esc(g.key)}">
-                    <h4 class="inv-group-head"><span>${esc(g.title)}</span><span class="inv-group-count">${gDone}/${g.items.length}</span></h4>
-                    ${g.items.map(rowHtml).join('')}
-                </div>`;
-            }).join('')}
             <button type="button" class="inv-add-prep" data-act="add-prep">+ 준비 재료 추가</button>
-            <p class="inv-hint inv-add-prep-hint">개수로 세기 어려운 재료는 각 품목의 [설정]에서 <strong>남은 양</strong>으로 바꾸고 손질 단계·용기별 칸을 만들 수 있어요.</p>
             <div class="inv-check-foot">
-                <span class="inv-foot-note">${p.total - p.done > 0 ? `확인 안 한 품목 ${p.total - p.done}개` : '모두 확인했습니다'}</span>
-                <button class="btn primary inv-complete" data-act="complete">점검 완료하기</button>
+                <span class="inv-foot-note">${ft.note}</span>
+                <button class="btn primary inv-complete" data-act="zone-save">${esc(ft.btn)}</button>
             </div>`;
     }
 
     function refreshRow(id) {
         const it = state.byId[id];
-        let row = panes.check.querySelector(`.inv-row[data-id="${CSS.escape(id)}"]`);
+        const row = panes.check.querySelector(`.inv-row[data-id="${CSS.escape(id)}"]`);
         if (!it || !row) return;
-        if (it.measure === 'level') {
-            row.insertAdjacentHTML('afterend', levelRowHtml(it));
+        const a = document.activeElement;
+        const focusAct = a && row.contains(a) ? a.dataset.act : null;
+        if (focusAct === 'qty') {
+            // 직접 입력 중: 다시 그리지 않고 표시만 맞춘다 (키보드 유지)
+            const qty = draftQty(it);
+            row.classList.add('is-touched');
+            row.classList.toggle('is-short', qty < it.threshold);
+            const q = row.querySelector('.inv-tile-q b');
+            if (q) q.textContent = qty;
+            const w = row.querySelector('.inv-tile-when');
+            if (w) w.textContent = '지금';
+        } else {
+            row.insertAdjacentHTML('afterend', rowHtml(it));
             const next = row.nextElementSibling;
             row.remove();
-            row = next;
-            refreshProgress(row);
-            return;
+            if (focusAct) { const b = next.querySelector(`[data-act="${focusAct}"]`); if (b) b.focus(); }
         }
-        const e = draft.items[id];
-        const qty = draftQty(it);
-        row.classList.toggle('is-confirmed', !!(e && e.confirmed));
-        row.classList.toggle('is-short', qty < it.threshold);
-        row.querySelector('.inv-confirm').setAttribute('aria-pressed', String(!!(e && e.confirmed)));
-        const input = row.querySelector('input[data-act="qty"]');
-        if (document.activeElement !== input) input.value = qty;
-        refreshProgress(row);
+        refreshZoneFoot();
     }
 
-    function refreshProgress(row) {
-        const p = progress();
-        const bar = panes.check.querySelector('.inv-progress-bar');
-        if (bar) bar.style.width = `${p.total ? (p.done / p.total) * 100 : 0}%`;
-        const txt = panes.check.querySelector('.inv-progress-text');
-        if (txt) txt.textContent = `${p.done} / ${p.total} 확인`;
+    function refreshZoneFoot() {
+        const z = currentZone();
+        if (!z) return;
+        const ft = zoneFootText(z);
         const note = panes.check.querySelector('.inv-foot-note');
-        if (note) note.textContent = p.total - p.done > 0 ? `확인 안 한 품목 ${p.total - p.done}개` : '모두 확인했습니다';
-        const group = row.closest('.inv-group');
-        if (group) {
-            const ids = Array.from(group.querySelectorAll('.inv-row')).map(r => r.dataset.id);
-            const done = ids.filter(x => draft.items[x] && draft.items[x].confirmed).length;
-            group.querySelector('.inv-group-count').textContent = `${done}/${ids.length}`;
-        }
+        if (note) note.textContent = ft.note;
+        const btn = panes.check.querySelector('.inv-complete');
+        if (btn && !btn.disabled) btn.textContent = ft.btn;
+    }
+
+    function toggleTile(id) {
+        const prev = state.openId;
+        state.openId = prev === id ? null : id;
+        if (prev && prev !== id) refreshRow(prev);
+        refreshRow(id);
     }
 
     function setDraft(id, qty, confirmed) {
@@ -537,7 +627,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (act === 'go-manage') { root.querySelector('.inv-tab[data-tab="manage"]').click(); return; }
         if (act === 'go-order') { state.summary = null; switchTab('order'); return; }
         if (act === 'close-summary') { state.summary = null; renderCheck(); return; }
-        if (act === 'complete') { completeCheck(); return; }
+        if (act === 'zone') { openZone(t.dataset.zone); return; }
+        if (act === 'zone-back') { closeZone(); return; }
+        if (act === 'zone-save') { saveZone(); return; }
         if (act === 'add-prep') { openQuickSetup(null); return; }
         if (act === 'ho-post') { postHandover(); return; }
         if (act === 'ho-skip') { if (state.summary) state.summary.handover = null; renderCheck(); return; }
@@ -565,6 +657,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (slot) setLevel(id, slot.dataset.slot, +t.dataset.lv);
         } else if (act === 'inc') setDraft(id, cur + 1, true);
         else if (act === 'dec') setDraft(id, cur - 1, true);
+        else if (act === 'tile') toggleTile(id);
         else if (act === 'confirm') toggleConfirm(it);
         else if (act === 'open') markOpened(it);
         else if (act === 'setup') openQuickSetup(it);
@@ -605,25 +698,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }).catch(e => console.error('log', e));
     }
 
-    function completeCheck() {
+    // 구역 저장: 손대지 않은 품목은 지난번 수량 그대로 확인한 것으로 저장
+    function saveZone() {
+        const z = currentZone();
+        if (!z) return;
         const sel = document.getElementById('inv-checker');
         if (!sel || !sel.value) {
             toast('점검자 이름을 먼저 선택해 주세요.', 'error');
             if (sel) sel.focus();
             return;
         }
-        const result = C.computeCheckResult(state.items, draft.items);
-        if (!result.updates.length) {
-            toast('확인한 품목이 없습니다. 숫자를 바꾸거나 ✓를 눌러 확인해 주세요.', 'error');
-            return;
-        }
-        const go = () => saveCheck(result, sel.value, sel.options[sel.selectedIndex].text);
-        if (result.unconfirmed > 0) {
-            confirmBox(`확인하지 않은 품목 ${result.unconfirmed}개는 수량을 바꾸지 않습니다. 점검을 완료할까요?`, go, '점검 완료');
-        } else go();
+        const result = C.computeCheckResult(z.items, C.zoneDraft(z.items, draft.items));
+        saveCheck(result, sel.value, sel.options[sel.selectedIndex].text, z);
     }
 
-    async function saveCheck(result, empId, empName) {
+    async function saveCheck(result, empId, empName, zone) {
         const btn = panes.check.querySelector('.inv-complete');
         if (btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
         const shortage = new Set(result.shortageIds);
@@ -651,7 +740,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const checkRef = db.collection('inventoryChecks').doc();
         batch.set(checkRef, {
             date: todayStr(),
-            round: state.todayChecks.length + 1,
+            zone: zone.key,
+            zoneTitle: zone.title,
+            round: zoneDoneCount(zone) + 1,
             checkerEmpId: empId,
             checkerName: empName,
             checkedAt: FV.serverTimestamp(),
@@ -660,23 +751,28 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         try {
             await batch.commit();
-            draft = { date: todayStr(), items: {} };
+            zone.items.forEach(i => { delete draft.items[i.id]; });
             saveDraft();
+            const after = state.todayChecks.concat([{ zone: zone.key, counts }]);
+            const next = C.nextZone(zones(), after, state.config.checksPerDay, zone.key);
             let handover = null;
             if (result.handoverSuggest.length) {
                 try { handover = C.filterNewSuggestions(result.handoverSuggest, await recentHandovers()); } catch (e) { handover = result.handoverSuggest; }
             }
             state.summary = {
+                zoneTitle: zone.title, nextKey: next ? next.key : null,
                 count: result.updates.length, shortage: result.shortageIds.length,
                 handover: handover && handover.length ? handover : null,
                 skip: {}, checker: empName, checkerId: empId, time: hhmm({ toMillis: () => Date.now() }),
             };
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            state.zone = null;
+            state.openId = null;
+            window.scrollTo({ top: 0 });
             renderCheck();
         } catch (e) {
             console.error(e);
             toast('점검 결과를 저장하지 못했습니다. 세던 숫자는 그대로 있으니 다시 눌러 주세요.', 'error');
-            if (btn) { btn.disabled = false; btn.textContent = '점검 완료하기'; }
+            if (btn) { btn.disabled = false; btn.textContent = zoneFootText(zone).btn; }
         }
     }
 
@@ -1067,14 +1163,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // ---------- 점검 탭에서 바로: 남은 양 설정 / 준비 재료 추가 (직원 누구나, 기록 남김) ----------
     function openQuickSetup(item) {
         const isNew = !item;
-        const it = item || C.normalizeItem({ name: '', measure: 'level', stage: 'prep', location: '' });
+        const zLoc = state.zone && state.zone.startsWith('loc:') ? state.zone.slice(4) : '';
+        const it = item || C.normalizeItem({ name: '', measure: 'level', stage: 'prep', location: zLoc });
         const startMeasure = isNew ? 'level' : it.measure;
         openModal(`
             <h3 class="inv-modal-title">${isNew ? '준비 재료 추가' : `${esc(it.name)} 설정`}</h3>
             <form id="inv-quick-form" class="inv-form" autocomplete="off">
                 ${isNew ? `<div class="form-group"><label>이름</label><input name="name" required placeholder="예: 스리라차 양배추, 조리된 파스타면"></div>
 ` : ''}
-                ${locationField(isNew ? '' : it.location, '점검 위치 (보관 위치)')}
+                ${locationField(it.location, '점검 위치 (보관 위치)')}
                 ${stageField(it.stage)}
                 ${measureField(startMeasure)}
                 <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기마다 하나씩)</label>

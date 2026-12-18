@@ -45,6 +45,10 @@ async function seed(page) {
     });
 }
 const store = (page, coll, id) => page.evaluate(([c, i]) => JSON.parse(JSON.stringify(window.__fake.store[c] && (i ? window.__fake.store[c][i] : window.__fake.store[c]))), [coll, id]);
+const zone = async (page, title) => {
+    await page.locator('#inv-pane-check .inv-zone', { hasText: title }).click();
+    await page.waitForSelector('#inv-pane-check .inv-tiles');
+};
 const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-id="${id}"] .inv-slot[data-slot="${slot}"] [data-lv="${lv}"]`);
 
 (async () => {
@@ -68,12 +72,13 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     await page.goto(base);
     await seed(page);
     await page.evaluate(() => document.getElementById('view-inventory-btn').click());
-    await page.waitForSelector('#inv-pane-check .inv-lvl-row');
+    await page.waitForSelector('#inv-pane-check .inv-zone');
     await page.waitForTimeout(200);
 
     // 처음: 여분 없는 양배추만 지금 만들 것
     let make = await page.locator('.inv-make-row').evaluateAll(rs => rs.map(r => r.dataset.item + '|' + r.dataset.slot));
     assert.deepStrictEqual(make, ['cabbage|x']);
+    await zone(page, '준비 재료');
     assert.strictEqual(await page.locator('.inv-row[data-id="cabbage"] .inv-flag.need').innerText(), '여분 없음');
     assert.strictEqual(await page.locator('.inv-row[data-id="salmon"] .inv-slot[data-slot="s1"] .inv-slot-sub').innerText(), '만든 지 2일째');
 
@@ -83,14 +88,18 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     assert.ok(await page.locator('.inv-row[data-id="salmon"]').evaluate(e => e.classList.contains('is-confirmed') && e.classList.contains('is-short')));
     assert.strictEqual(await page.locator('.inv-row[data-id="salmon"] .inv-flag.need').innerText(), '준비 필요');
     await lvl(page, 'pasta', 'a', 0).click();
+    await page.locator('.inv-row[data-id="soba"] [data-act="tile"]').click();
     await page.locator('.inv-row[data-id="soba"] [data-act="dec"]').click();
     await page.locator('.inv-row[data-id="soba"] [data-act="dec"]').click(); // 4 -> 2 (기준 3)
-    assert.strictEqual(await page.locator('.inv-row[data-id="soba"] .inv-flag.short').innerText(), '만들기');
-    await page.locator('.inv-row[data-id="cabbage"] [data-act="confirm"]').click();
-    assert.strictEqual(await page.locator('.inv-progress-text').innerText(), '4 / 5 확인');
-    assert.strictEqual(await page.locator('.inv-row[data-id="onion"] [data-act="setup"]').count(), 1);
+    assert.strictEqual(await page.locator('.inv-row[data-id="soba"] .inv-tile-tag.short').innerText(), '만들기');
+    assert.strictEqual(await page.locator('.inv-foot-note').innerText(), '고친 품목 3개');
+    assert.strictEqual(await page.locator('[data-act="zone-save"]').innerText(), '나머지 1개는 그대로 두고 저장');
     await page.locator('.inv-row[data-id="salmon"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(OUT, 'prep-1-check.png'), fullPage: false });
+    await page.locator('[data-act="zone-back"]').click();
+    await zone(page, '냉장고');
+    await page.locator('.inv-row[data-id="onion"] [data-act="tile"]').click();
+    assert.strictEqual(await page.locator('.inv-row[data-id="onion"] [data-act="setup"]').count(), 1);
 
     // 점검 탭에서 바로: 개수 품목을 남은 양으로 바꾸기 (비밀번호 없이)
     await page.locator('.inv-row[data-id="onion"] [data-act="setup"]').click();
@@ -134,14 +143,14 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     await page.reload();
     await seed(page);
     await page.evaluate(() => document.getElementById('view-inventory-btn').click());
-    await page.waitForSelector('#inv-pane-check .inv-lvl-row');
+    await page.waitForSelector('#inv-pane-check .inv-zone');
     await page.waitForTimeout(200);
+    assert.ok((await page.locator('.inv-zone', { hasText: '준비 재료' }).innerText()).includes('이어서 하기'));
+    await zone(page, '준비 재료');
     assert.strictEqual(await lvl(page, 'salmon', 's2', 1).getAttribute('aria-checked'), 'true');
 
-    // 완료 → 조리 완료 재료 인수인계 추천
-    await page.locator('[data-act="complete"]').click();
-    await page.waitForSelector('#confirm-modal', { state: 'visible' });
-    await page.locator('#ok-confirm-btn').click();
+    // 구역 저장 → 조리 완료 재료 인수인계 추천
+    await page.locator('[data-act="zone-save"]').click();
     await page.waitForSelector('.inv-ho');
     const inv = await store(page, 'inventory');
     assert.deepStrictEqual(inv.salmon.slots.map(s => s.level), [3, 1]);
@@ -175,10 +184,9 @@ const lvl = (page, id, slot, lv) => page.locator(`#inv-pane-check .inv-row[data-
     assert.ok(Object.values(await store(page, 'inventoryLogs')).some(l => l.type === 'made' && l.empName === '박준호' && l.slotName === '손질 (밧드)'));
 
     // 두 번째 점검: 이미 인수인계에 있는 재료는 다시 추천하지 않음
+    await zone(page, '준비 재료');
     await lvl(page, 'pasta', 'a', 0).click();
-    await page.locator('[data-act="complete"]').click();
-    await page.waitForSelector('#confirm-modal', { state: 'visible' });
-    await page.locator('#ok-confirm-btn').click();
+    await page.locator('[data-act="zone-save"]').click();
     await page.waitForSelector('.inv-summary');
     await page.waitForTimeout(150);
     assert.strictEqual(await page.locator('.inv-ho').count(), 0, 'no duplicate handover suggestion');

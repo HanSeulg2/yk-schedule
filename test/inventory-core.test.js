@@ -240,3 +240,44 @@ test('slotAgeInfo uses madeAt and shelfLifeDays', () => {
   assert.strictEqual(info.level, 'danger');
   assert.strictEqual(C.slotAgeInfo(it, { madeAt: null }, now), null);
 });
+
+// ---------- 구역별 점검 ----------
+test('zoneDraft confirms untouched items as unchanged', () => {
+  const items = [
+    C.normalizeItem({ id: 'a', name: 'A', quantity: 5, threshold: 3 }),
+    C.normalizeItem({ id: 'b', name: 'B', quantity: 2, threshold: 3 }),
+    C.normalizeItem({ id: 'c', name: 'C', measure: 'level', slots: [{ id: 's1', level: 3 }] }),
+  ];
+  const zd = C.zoneDraft(items, { a: { qty: 1, confirmed: true }, other: { qty: 9, confirmed: true } });
+  assert.deepStrictEqual(Object.keys(zd).sort(), ['a', 'b', 'c'], 'only zone items');
+  assert.deepStrictEqual(zd.a, { qty: 1, confirmed: true });
+  assert.deepStrictEqual(zd.b, { qty: 2, confirmed: true });
+  assert.deepStrictEqual(zd.c, { levels: {}, confirmed: true });
+  const r = C.computeCheckResult(items, zd);
+  assert.strictEqual(r.unconfirmed, 0);
+  assert.deepStrictEqual(r.shortageIds.sort(), ['a', 'b']);
+});
+
+test('isTouched', () => {
+  assert.strictEqual(C.isTouched(undefined), false);
+  assert.strictEqual(C.isTouched({ levels: {}, confirmed: false }), false);
+  assert.strictEqual(C.isTouched({ qty: 3, confirmed: true }), true);
+  assert.strictEqual(C.isTouched({ levels: { s1: 2 } }), true);
+  assert.strictEqual(C.isTouched({ confirmed: true }), true);
+});
+
+test('zoneChecks and nextZone', () => {
+  const z = (key, ids) => ({ key, title: key, items: ids.map(id => ({ id })) });
+  const zones = [z('loc:A', ['a1']), z('loc:B', ['b1']), z('loc:C', ['c1'])];
+  const checks = [
+    { zone: 'loc:B', counts: { b1: {} } },
+    { counts: { a1: {}, x: {} } }, // 예전 전체 점검
+  ];
+  assert.strictEqual(C.zoneChecks(zones[0], checks).length, 1);
+  assert.strictEqual(C.zoneChecks(zones[1], checks).length, 1);
+  assert.strictEqual(C.zoneChecks(zones[2], checks).length, 0);
+  assert.strictEqual(C.nextZone(zones, checks, 1, 'loc:A').key, 'loc:C');
+  assert.strictEqual(C.nextZone(zones, checks, 2, 'loc:B').key, 'loc:C');
+  assert.strictEqual(C.nextZone(zones, checks, 2, 'loc:C').key, 'loc:A', 'wraps to front');
+  assert.strictEqual(C.nextZone(zones, checks.concat([{ zone: 'loc:C', counts: {} }]), 1, 'loc:C'), null);
+});

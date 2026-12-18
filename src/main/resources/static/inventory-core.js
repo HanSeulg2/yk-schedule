@@ -181,6 +181,41 @@
         return arr.map(({ key, title, items }) => ({ key, title, items }));
     }
 
+    // ---------- 구역별 점검 ----------
+    // 이 기기에서 손댄 품목인지 (숫자를 고쳤거나 남은 양을 골랐거나 ✓를 눌렀음)
+    function isTouched(entry) {
+        if (!entry) return false;
+        if (entry.qty !== undefined) return true;
+        if (entry.levels && Object.keys(entry.levels).length) return true;
+        return !!entry.confirmed;
+    }
+    // 구역 저장용 draft: 손대지 않은 품목도 '지난번 그대로'로 확인 처리
+    function zoneDraft(zoneItems, draft) {
+        const d = draft || {};
+        const out = {};
+        zoneItems.forEach(it => {
+            const e = d[it.id] || {};
+            out[it.id] = it.measure === 'level'
+                ? { levels: e.levels || {}, confirmed: true }
+                : { qty: e.qty !== undefined ? e.qty : it.quantity, confirmed: true };
+        });
+        return out;
+    }
+    // 오늘 점검 기록 중 이 구역을 본 것. 예전 전체 점검(zone 없음)은 이 구역 품목을 셌으면 포함
+    function zoneChecks(zone, checks) {
+        const ids = new Set(zone.items.map(i => i.id));
+        return (checks || []).filter(c => (c.zone
+            ? c.zone === zone.key
+            : Object.keys(c.counts || {}).some(id => ids.has(id))));
+    }
+    // 다음에 점검할 구역: 지금 구역 뒤에서 먼저 찾고, 없으면 앞에서
+    function nextZone(zones, checks, perDay, fromKey) {
+        const undone = zones.filter(z => z.key !== fromKey && zoneChecks(z, checks).length < perDay);
+        if (!undone.length) return null;
+        const idx = zones.findIndex(z => z.key === fromKey);
+        return undone.find(z => zones.indexOf(z) > idx) || undone[0];
+    }
+
     // draft: { itemId: { qty:number, confirmed:boolean } | { levels:{slotId:n}, confirmed } }
     function computeCheckResult(items, draft) {
         const d = draft || {};
@@ -318,6 +353,7 @@
         computeCheckResult, freshInfo, expiryInfo, countExpiring, searchUrls, groupForOrder, receivePatch,
         STAGES, STAGE_LABEL, LEVEL_LABELS, MAX_LEVEL, levelLabel, isInHouse, slotNeeds, slotTitle,
         makeList, makeEntries, applyMade, filterNewSuggestions, slotAgeInfo, newSlotId, entryKey,
+        isTouched, zoneDraft, zoneChecks, nextZone,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.YKInvCore = api;

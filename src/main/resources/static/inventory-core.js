@@ -47,6 +47,10 @@
             measure: r.measure === 'level' ? 'level' : 'count',
             stage: STAGES.includes(r.stage) ? r.stage : '',
             slots: normalizeSlots(r),
+            tight: !!r.tight,
+            spareAt: clampInt(r.spareAt, 0, MAX_LEVEL - 1, 1),
+            backupId: r.backupId ? String(r.backupId) : '',
+            spares: normalizeSpares(r.spares),
         };
     }
 
@@ -179,6 +183,67 @@
         arr.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'ko'));
         arr.forEach(g => g.items.sort(byCreated));
         return arr.map(({ key, title, items }) => ({ key, title, items }));
+    }
+
+    // ---------- 타이트 관리: 예비 재고 ----------
+    // 직원이 만들어 둔 예비 기록: { id, amount, place, by, at }
+    function normalizeSpares(raw) {
+        if (!Array.isArray(raw)) return [];
+        return raw.filter(x => x && typeof x === 'object').map((x, i) => ({
+            id: x.id ? String(x.id) : 'sp' + i,
+            amount: String(x.amount || '').trim(),
+            place: String(x.place || '').trim(),
+            by: String(x.by || '').trim(),
+            at: x.at || null,
+        }));
+    }
+    function newSpareId() {
+        return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    }
+    // 줄어든 상태인가: 남은 양 = 쓰는 칸(여분 칸 제외) 중 가장 적은 것이 기준 단계 이하, 개수 = 기준 미만
+    function isLow(it) {
+        if (it.measure === 'level') {
+            const main = it.slots.filter(sl => !sl.spare);
+            const use = main.length ? main : it.slots;
+            if (!use.length) return false;
+            return Math.min(...use.map(sl => sl.level)) <= it.spareAt;
+        }
+        return it.quantity < it.threshold;
+    }
+    function stockText(it) {
+        if (it.measure === 'level') {
+            const max = it.slots.length ? Math.max(...it.slots.map(sl => sl.level)) : 0;
+            return levelLabel(max);
+        }
+        return `${it.quantity}${it.unit || '개'}`;
+    }
+    function hasStock(it) {
+        return it.measure === 'level' ? it.slots.some(sl => sl.level > 0) : it.quantity > 0;
+    }
+    // 타이트 품목의 예비 상태. null = 타이트 관리 아님
+    // kind: 'ok'(괜찮음) | 'spare'(직원이 만든 예비 있음) | 'backup'(연결 품목에 재고 있음, 꺼내서 준비) | 'order'(예비 없음, 주문 필요)
+    function spareStatus(it, byId) {
+        if (!it || !it.tight) return null;
+        const b = it.backupId && byId ? byId[it.backupId] : null;
+        const backup = b && b.id !== it.id ? { id: b.id, name: b.name, location: b.location, text: stockText(b), has: hasStock(b) } : null;
+        const low = isLow(it);
+        let kind = 'ok';
+        if (low) {
+            if (it.spares.length) kind = 'spare';
+            else if (backup && backup.has) kind = 'backup';
+            else kind = 'order';
+        }
+        return { low, kind, need: kind === 'backup' || kind === 'order', spares: it.spares, backup };
+    }
+    // 예비가 필요한 타이트 품목 (주문 필요 먼저)
+    function spareAlerts(items, byId) {
+        const out = [];
+        items.slice().sort(byCreated).forEach(it => {
+            const st = spareStatus(it, byId);
+            if (st && st.need) out.push({ item: it, status: st });
+        });
+        out.sort((a, b) => (a.status.kind === 'order' ? 0 : 1) - (b.status.kind === 'order' ? 0 : 1));
+        return out;
     }
 
     // ---------- 구역별 점검 ----------
@@ -354,6 +419,7 @@
         STAGES, STAGE_LABEL, LEVEL_LABELS, MAX_LEVEL, levelLabel, isInHouse, slotNeeds, slotTitle,
         makeList, makeEntries, applyMade, filterNewSuggestions, slotAgeInfo, newSlotId, entryKey,
         isTouched, zoneDraft, zoneChecks, nextZone,
+        normalizeSpares, newSpareId, isLow, stockText, hasStock, spareStatus, spareAlerts,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.YKInvCore = api;

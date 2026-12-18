@@ -259,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return `
         <div class="inv-row inv-lvl-row${confirmed ? ' is-confirmed' : ''}${flag ? ' is-short' : ''}" data-id="${esc(it.id)}">
             <div class="inv-lvl-head">
-                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}<button type="button" class="inv-setup-btn" data-act="setup" aria-label="${esc(it.name)} 남은 양 설정">설정</button></div>
+                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}</div>
                 <button type="button" class="inv-confirm" data-act="confirm" aria-pressed="${confirmed}" aria-label="${esc(it.name)} 확인">✓</button>
             </div>
             ${slots.map(sl => {
@@ -312,7 +312,6 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="inv-tile-edit">
                 <div class="inv-row-meta">
                     ${fresh ? `<span class="inv-fresh ${fresh.level}">${esc(fresh.label)}</span><button type="button" class="inv-open-btn" data-act="open">개봉</button>` : ''}
-                    <button type="button" class="inv-setup-btn" data-act="setup" aria-label="${esc(it.name)} 세는 방식 설정">설정</button>
                 </div>
                 <div class="inv-stepper">
                     <button type="button" data-act="dec" aria-label="${esc(it.name)} 하나 줄이기">−</button>
@@ -394,9 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="inv-zone-go">${isDone ? '완료 ✓' : (touched ? '이어서 하기' : '점검하기')}</span>
                     </button>`;
                 }).join('')}
-            </div>
-            <button type="button" class="inv-add-prep" data-act="add-prep">+ 준비 재료 추가</button>
-            <p class="inv-hint inv-add-prep-hint">개수로 세기 어려운 재료는 각 품목의 [설정]에서 <strong>남은 양</strong>으로 바꾸고 손질 단계·용기별 칸을 만들 수 있어요.</p>`;
+            </div>`;
     }
 
     function zoneFootText(z) {
@@ -426,7 +423,6 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="inv-tiles">
                 ${z.items.map(rowHtml).join('')}
             </div>
-            <button type="button" class="inv-add-prep" data-act="add-prep">+ 준비 재료 추가</button>
             <div class="inv-check-foot">
                 <span class="inv-foot-note">${ft.note}</span>
                 <button class="btn primary inv-complete" data-act="zone-save">${esc(ft.btn)}</button>
@@ -630,7 +626,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (act === 'zone') { openZone(t.dataset.zone); return; }
         if (act === 'zone-back') { closeZone(); return; }
         if (act === 'zone-save') { saveZone(); return; }
-        if (act === 'add-prep') { openQuickSetup(null); return; }
         if (act === 'ho-post') { postHandover(); return; }
         if (act === 'ho-skip') { if (state.summary) state.summary.handover = null; renderCheck(); return; }
         if (act === 'ho-pick') {
@@ -660,7 +655,6 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (act === 'tile') toggleTile(id);
         else if (act === 'confirm') toggleConfirm(it);
         else if (act === 'open') markOpened(it);
-        else if (act === 'setup') openQuickSetup(it);
     });
 
     panes.check.addEventListener('input', (ev) => {
@@ -1161,87 +1155,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const slotsPayload = (slots) => slots.map(sl => ({ id: sl.id, name: sl.name, spare: sl.spare, minLevel: sl.minLevel, level: sl.level, madeAt: sl.madeAt || null }));
 
     // ---------- 점검 탭에서 바로: 남은 양 설정 / 준비 재료 추가 (직원 누구나, 기록 남김) ----------
-    function openQuickSetup(item) {
-        const isNew = !item;
-        const zLoc = state.zone && state.zone.startsWith('loc:') ? state.zone.slice(4) : '';
-        const it = item || C.normalizeItem({ name: '', measure: 'level', stage: 'prep', location: zLoc });
-        const startMeasure = isNew ? 'level' : it.measure;
-        openModal(`
-            <h3 class="inv-modal-title">${isNew ? '준비 재료 추가' : `${esc(it.name)} 설정`}</h3>
-            <form id="inv-quick-form" class="inv-form" autocomplete="off">
-                ${isNew ? `<div class="form-group"><label>이름</label><input name="name" required placeholder="예: 스리라차 양배추, 조리된 파스타면"></div>
-` : ''}
-                ${locationField(it.location, '점검 위치 (보관 위치)')}
-                ${stageField(it.stage)}
-                ${measureField(startMeasure)}
-                <div class="form-group" data-show="level"><label>칸 (손질 단계 · 용기마다 하나씩)</label>
-                    <div class="inv-slot-edit" id="inv-quick-slots"></div>
-                    <button type="button" class="btn outline-light btn-sm" id="inv-quick-slot-add">+ 칸 추가</button>
-                    <p class="inv-hint">예) 연어: 해동·염지 / 손질 (밧드). 스리라차 양배추: 1/2 밧드 · 냉장고 / 1/6 밧드 · 포케 냉장고(여분)</p>
-                </div>
-                <div class="form-group" data-show="count"><label>기준 수량 (이보다 적으면 만들기·주문)</label><input name="threshold" inputmode="numeric" value="${it.threshold}"></div>
-                <div class="inv-modal-actions">
-                    <button type="button" class="btn outline-light" data-close>취소</button>
-                    <button type="submit" class="btn primary">${isNew ? '추가' : '저장'}</button>
-                </div>
-            </form>`, (m) => {
-            const form = m.querySelector('#inv-quick-form');
-            wireLocationField(form);
-            wireChoiceHelp(form);
-            const ed = mountSlotEditor(form.querySelector('#inv-quick-slots'), form.querySelector('#inv-quick-slot-add'), it.measure === 'level' ? it.slots : null);
-            const sync = () => {
-                const ms = form.elements.measure.value;
-                form.querySelectorAll('[data-show]').forEach(el => { el.hidden = el.dataset.show !== ms; });
-            };
-            form.addEventListener('change', sync);
-            sync();
-            setTimeout(() => (isNew ? form.elements.name : form.querySelector('[data-f="name"]') || form).focus(), 50);
-            form.addEventListener('submit', async (ev) => {
-                ev.preventDefault();
-                const name = isNew ? form.elements.name.value.trim() : it.name;
-                if (!name) { toast('이름을 입력해 주세요.', 'error'); form.elements.name.focus(); return; }
-                const measure = form.elements.measure.value === 'level' ? 'level' : 'count';
-                const slots = ed.read();
-                if (measure === 'level' && !slotsValid(slots)) return;
-                const threshold = Math.max(0, parseInt(String(form.elements.threshold.value).replace(/[^0-9]/g, ''), 10) || 0);
-                const stage = form.elements.stage.value || '';
-                const payload = { measure, stage, updatedAt: FV.serverTimestamp() };
-                try { payload.location = await resolveLocation(form); } catch (e) { console.error(e); toast('새 위치를 저장하지 못했습니다.', 'error'); return; }
-                if (measure === 'level') {
-                    payload.slots = slotsPayload(slots);
-                    payload.trackMode = 'count';
-                } else {
-                    payload.threshold = threshold;
-                    payload.orderState = it.orderState;
-                    Object.assign(payload, C.legacyFields(it.orderState, it.quantity, threshold));
-                }
-                const empName = currentEmpName();
-                try {
-                    if (isNew) {
-                        Object.assign(payload, {
-                            name, category: '', unit: '', memo: '',
-                            quantity: 0, threshold: measure === 'level' ? 0 : threshold, orderState: 'none',
-                            ...C.legacyFields('none', 0, 0), purchaseType: 'fixed', createdAt: FV.serverTimestamp(),
-                        });
-                        const ref = await db.collection('inventory').add(payload);
-                        logEvent({ id: ref.id, name }, 'setup', { empName });
-                        toast(`${name}을(를) 추가했습니다.`);
-                    } else {
-                        // 남은 양으로 바꾸면 이 기기에서 세던 개수 임시값은 버린다
-                        if (draft.items[it.id] && (measure === 'level') !== (it.measure === 'level')) { delete draft.items[it.id]; saveDraft(); }
-                        await db.collection('inventory').doc(it.id).set(payload, { merge: true });
-                        logEvent(it, 'setup', { empName });
-                        toast(`${name} 설정을 저장했습니다.`);
-                    }
-                    closeModal();
-                } catch (e) {
-                    console.error(e);
-                    toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
-                }
-            });
-        });
-    }
-
     function openEditor(item) {
         const it = item || C.normalizeItem({ name: '' });
         if (!item) it.name = '';

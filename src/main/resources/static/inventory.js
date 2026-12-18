@@ -249,6 +249,34 @@ document.addEventListener('DOMContentLoaded', () => {
         return html;
     }
 
+    // ---------- 타이트 관리: 예비 ----------
+    // 점검 중에는 이 기기에서 고른 값으로 판단
+    function draftView(it) {
+        return { ...it, slots: draftSlots(it), quantity: draftQty(it) };
+    }
+    const SPARE_AT_TEXT = ['없으면', '¼ 이하면', '½ 이하면', '¾ 이하면'];
+    function spareBlockHtml(it) {
+        const st = C.spareStatus(draftView(it), state.byId);
+        if (!st) return '';
+        const chips = st.spares.map(sp => `
+            <span class="inv-spare-chip"><b>${esc(sp.amount || '예비')}</b>${sp.place ? ` · ${esc(sp.place)}` : ''}${sp.at ? ` · ${esc(mmdd(sp.at))} ${esc(hhmm(sp.at))}` : ''}${sp.by ? ` ${esc(sp.by)}` : ''}<button type="button" data-act="spare-del" data-spare="${esc(sp.id)}" aria-label="${esc(it.name)} 예비 다 씀">✕</button></span>`).join('');
+        let status = '';
+        if (!st.spares.length) {
+            if (st.kind === 'order') status = `<span class="inv-spare-none">예비 없음</span>`;
+            else if (!st.low) status = `<span class="inv-muted">${it.measure === 'level' ? SPARE_AT_TEXT[it.spareAt] + ' 예비 확인' : '기준 아래로 줄면 예비 확인'}</span>`;
+        }
+        const backup = st.backup ? `<span class="inv-spare-backup${st.backup.has ? '' : ' is-empty'}">${esc(st.backup.location ? st.backup.location + ' ' : '')}${esc(st.backup.name)} ${esc(st.backup.text)}</span>` : '';
+        return `
+            <div class="inv-spare-box">
+                <span class="inv-spare-label">예비</span>${chips}${status}${backup}
+                <button type="button" class="inv-spare-add" data-act="spare-add">+ 예비 만듦</button>
+            </div>`;
+    }
+    function spareFlag(it) {
+        const st = C.spareStatus(draftView(it), state.byId);
+        return st && st.need ? `<span class="inv-flag need">예비 필요</span>` : '';
+    }
+
     const MIN_LEVEL_TEXT = ['없으면 준비', '¼ 이하면 준비', '½ 이하면 준비', '¾ 이하면 준비'];
     function levelRowHtml(it) {
         const confirmed = isConfirmed(it.id);
@@ -259,7 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return `
         <div class="inv-row inv-lvl-row${confirmed ? ' is-confirmed' : ''}${flag ? ' is-short' : ''}" data-id="${esc(it.id)}">
             <div class="inv-lvl-head">
-                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}</div>
+                <div class="inv-row-name">${esc(it.name)}${flag ? `<span class="inv-flag need">${flag}</span>` : ''}${spareFlag(it)}${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}</div>
                 <button type="button" class="inv-confirm" data-act="confirm" aria-pressed="${confirmed}" aria-label="${esc(it.name)} 확인">✓</button>
             </div>
             ${slots.map(sl => {
@@ -276,6 +304,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 </div>`;
             }).join('')}
+            ${spareBlockHtml(it)}
         </div>`;
     }
 
@@ -306,6 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span class="inv-tile-q"><span class="inv-tile-when">${touched ? '지금' : '지난번'}</span> <b>${qty}</b>${unit} · 기준 ${it.threshold}</span>
                 ${exp ? `<span class="inv-exp ${exp.level}">${esc(exp.label)}</span>` : ''}
                 ${it.orderState === 'ordered' ? `<span class="inv-flag ordered">주문함</span>` : ''}
+                ${it.tight ? (() => { const st = C.spareStatus(draftView(it), state.byId); return st.need ? `<span class="inv-flag need">예비 필요</span>` : (st.spares.length ? `<span class="inv-tile-spare">예비 ${st.spares.length}</span>` : ''); })() : ''}
                 ${tag}
             </button>
             ${open ? `
@@ -318,7 +348,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <input type="text" inputmode="numeric" pattern="[0-9]*" value="${qty}" data-act="qty" aria-label="${esc(it.name)} 수량">
                     <button type="button" data-act="inc" aria-label="${esc(it.name)} 하나 늘리기">+</button>
                 </div>
-            </div>` : ''}
+            </div>
+            ${spareBlockHtml(it)}` : ''}
         </div>`;
     }
 
@@ -354,6 +385,23 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>`;
     }
 
+    function spareAlertHtml() {
+        const list = C.spareAlerts(state.items, state.byId);
+        if (!list.length) return '';
+        return `
+            <section class="inv-spare-alert" aria-label="예비가 필요한 품목">
+                <h4>예비가 필요해요 ${list.length}</h4>
+                ${list.map(({ item: it, status: st }) => `
+                    <div class="inv-spare-alert-row">
+                        <div>
+                            <div>${esc(it.name)} <span class="inv-zone-warn">${esc(C.stockText(it))}</span>${it.location ? ` <span class="inv-muted">${esc(it.location)}</span>` : ''}</div>
+                            <div class="inv-muted">예비 없음${st.backup ? ` · ${esc(st.backup.location ? st.backup.location + ' ' : '')}${esc(st.backup.name)} ${st.backup.has ? esc(st.backup.text) + ' 있음' : '없음'}` : ''}</div>
+                        </div>
+                        <span class="inv-spare-tag${st.kind === 'order' ? ' is-order' : ''}">${st.kind === 'order' ? '주문 필요' : '꺼내서 준비'}</span>
+                    </div>`).join('')}
+            </section>`;
+    }
+
     function renderZoneList() {
         const el = panes.check;
         const zs = zones();
@@ -362,6 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const now = Date.now();
         el.innerHTML = `
             ${summaryHtml()}
+            ${spareAlertHtml()}
             ${handoverSuggestHtml()}
             ${makeListHtml()}
             <section class="inv-zone-today" aria-live="polite">
@@ -377,12 +426,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     const short = z.items.filter(i => i.orderState === 'needed').length;
                     const expN = C.countExpiring(z.items, now);
                     const touched = z.items.filter(i => C.isTouched(draft.items[i.id])).length;
+                    const spareN = z.items.reduce((n, i) => n + i.spares.length, 0);
+                    const spareNeed = z.items.filter(i => { const st = C.spareStatus(i, state.byId); return st && st.need; }).length;
                     const per = state.config.checksPerDay;
                     const bits = [`${z.items.length}개`];
                     if (last) bits.push(`${hhmm(last.checkedAt)} ${esc(last.checkerName || '')}`);
                     if (per > 1) bits.push(`오늘 ${Math.min(zoneDoneCount(z), per)}/${per}회`);
                     if (short) bits.push(`<span class="inv-zone-warn">부족 ${short}</span>`);
                     if (expN) bits.push(`<span class="inv-zone-warn">유통기한 임박 ${expN}</span>`);
+                    if (spareN) bits.push(`예비 ${spareN}개`);
+                    if (spareNeed) bits.push(`<span class="inv-zone-warn">예비 필요 ${spareNeed}</span>`);
                     if (touched && !isDone) bits.push(`<span class="inv-zone-draft">세던 중 ${touched}개</span>`);
                     return `
                     <button type="button" class="inv-zone${isDone ? ' is-done' : ''}" data-act="zone" data-zone="${esc(z.key)}">
@@ -653,6 +706,8 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (act === 'inc') setDraft(id, cur + 1, true);
         else if (act === 'dec') setDraft(id, cur - 1, true);
         else if (act === 'tile') toggleTile(id);
+        else if (act === 'spare-add') openSpareSheet(it);
+        else if (act === 'spare-del') useSpare(it, t.dataset.spare);
         else if (act === 'confirm') toggleConfirm(it);
         else if (act === 'open') markOpened(it);
     });
@@ -682,6 +737,78 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error(e);
             toast('개봉 기록을 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
         }
+    }
+
+    // 예비 만듦: 얼마나 · 어디에 · 누가 (점검 화면, 비밀번호 없음. 품목 설정은 바꾸지 않음)
+    function openSpareSheet(it) {
+        const emps = window.ykGetEmployees ? window.ykGetEmployees() : [];
+        const sel = document.getElementById('inv-checker');
+        const defEmp = (sel && sel.value) || localStorage.getItem(CHECKER_KEY) || '';
+        const amounts = it.measure === 'level' ? ['1/6 밧드', '1/3 밧드', '1/2 밧드'] : [1, 2, 3].map(n => `${n}${it.unit || '개'}`);
+        const places = state.config.locations.length ? state.config.locations : (it.location ? [it.location] : []);
+        const chip = (name, value, label, on) => `<label><input type="radio" name="${name}" value="${esc(value)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+        openModal(`
+            <h3 class="inv-modal-title">${esc(it.name)} 예비 만들었어요</h3>
+            <form id="inv-spare-form" class="inv-form" autocomplete="off">
+                <p class="inv-hint">만든 예비는 점검 때 같이 보여요. 다 쓰면 ✕를 눌러 지워 주세요.</p>
+                <fieldset class="inv-chips"><legend>얼마나?</legend>
+                    ${amounts.map((a, i) => chip('amount', a, a, i === 0)).join('')}
+                    ${chip('amount', '__custom__', '직접 입력', false)}
+                </fieldset>
+                <div class="form-group" data-custom hidden><input name="amountCustom" placeholder="예: 반 통, 2봉"></div>
+                ${places.length ? `<fieldset class="inv-chips"><legend>어디에 뒀나요?</legend>
+                    ${places.map(pl => chip('place', pl, pl, pl === it.location)).join('')}
+                </fieldset>` : ''}
+                <fieldset class="inv-chips"><legend>누가 만들었나요?</legend>
+                    ${emps.map(e => chip('by', e.id, e.name, e.id === defEmp)).join('')}
+                </fieldset>
+                <div class="inv-modal-actions">
+                    <button type="button" class="btn outline-light" data-close>취소</button>
+                    <button type="submit" class="btn primary">예비 저장</button>
+                </div>
+            </form>`, (m) => {
+            const form = m.querySelector('#inv-spare-form');
+            const custom = form.querySelector('[data-custom]');
+            form.addEventListener('change', () => { custom.hidden = form.elements.amount.value !== '__custom__'; });
+            form.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                let amount = form.elements.amount.value;
+                if (amount === '__custom__') amount = form.elements.amountCustom.value.trim();
+                if (!amount) { toast('얼마나 만들었는지 적어 주세요.', 'error'); return; }
+                const byId = form.elements.by ? form.elements.by.value : '';
+                const emp = emps.find(e => e.id === byId);
+                if (!emp) { toast('누가 만들었는지 골라 주세요.', 'error'); return; }
+                const place = form.elements.place ? form.elements.place.value : (it.location || '');
+                const sp = { id: C.newSpareId(), amount, place, by: emp.name, byId: emp.id, at: nowTs() };
+                const cur = state.byId[it.id] || it;
+                try {
+                    await db.collection('inventory').doc(it.id).set({ spares: cur.spares.concat([sp]), updatedAt: FV.serverTimestamp() }, { merge: true });
+                    db.collection('inventoryLogs').add({ itemId: it.id, itemName: it.name, type: 'spare-made', empName: emp.name, amount, place, at: FV.serverTimestamp() }).catch(e => console.error('log', e));
+                    closeModal();
+                    toast(`${it.name} 예비 ${amount}을(를) 기록했습니다.`);
+                } catch (e) {
+                    console.error(e);
+                    toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+                }
+            });
+        });
+    }
+
+    function useSpare(it, spareId) {
+        const cur = state.byId[it.id] || it;
+        const sp = cur.spares.find(x => x.id === spareId);
+        if (!sp) return;
+        confirmBox(`${it.name} 예비 ${sp.amount}을(를) 다 썼나요? 목록에서 지웁니다.`, async () => {
+            try {
+                const latest = state.byId[it.id] || cur;
+                await db.collection('inventory').doc(it.id).set({ spares: latest.spares.filter(x => x.id !== spareId), updatedAt: FV.serverTimestamp() }, { merge: true });
+                db.collection('inventoryLogs').add({ itemId: it.id, itemName: it.name, type: 'spare-used', empName: currentEmpName(), amount: sp.amount, place: sp.place, at: FV.serverTimestamp() }).catch(e => console.error('log', e));
+                toast(`${it.name} 예비를 다 쓴 것으로 기록했습니다.`);
+            } catch (e) {
+                console.error(e);
+                toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+            }
+        }, '다 씀');
     }
 
     function logEvent(it, type, extra) {
@@ -779,6 +906,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderOrder() {
         const el = panes.order;
+        const spareAlert = spareAlertHtml();
         const g = C.groupForOrder(state.items);
         const neededHtml = g.needed.length ? g.needed.map(grp => `
             <div class="inv-group">
@@ -835,6 +963,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <li>[사이트 열기]나 [쿠팡 검색]으로 주문한 뒤 [주문함]을 누릅니다.</li>
                 <li>물건이 도착하면 [입고]를 누르고 받은 수량을 입력합니다. 재고에 더해집니다.</li>
             </ol>
+            ${spareAlert}
             ${neededHtml}
             ${orderedHtml}`;
     }
@@ -1203,6 +1332,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="form-group" data-show="fixed"><label>구매 링크 (선택)</label><input name="purchaseUrl" type="url" value="${esc(it.purchaseUrl)}" placeholder="https://"></div>
                 <div class="form-group" data-show="search"><label>검색어 (선택, 비우면 이름으로 검색)</label><input name="searchKeyword" value="${esc(it.searchKeyword)}" placeholder="예: 쌀 20kg"></div>
                 </div>
+                <fieldset class="inv-tight">
+                    <label class="inv-check-label"><input type="checkbox" name="tight"${it.tight ? ' checked' : ''}><span><b>타이트 관리</b> (금방 상해서 예비를 챙겨야 하는 품목)</span></label>
+                    <p class="inv-hint">켜면 점검 화면에 [+ 예비 만듦]이 생기고, 줄었는데 예비가 없으면 점검·주문 탭 맨 위에 "예비가 필요해요"로 뜹니다.</p>
+                    <div data-tight>
+                        <div class="form-group" data-show="level"><label>예비 확인 기준</label>
+                            <select name="spareAt">${SPARE_AT_TEXT.map((t, i) => `<option value="${i}"${i === it.spareAt ? ' selected' : ''}>남은 양 ${t} 예비 필요</option>`).join('')}</select>
+                        </div>
+                        <p class="inv-hint" data-show="count">개수 품목은 기준 수량보다 적어지면 예비를 확인합니다.</p>
+                        <div class="form-group"><label>예비로 볼 다른 품목 (선택)</label>
+                            <select name="backupId"><option value="">없음 (직원이 만든 예비만)</option>${state.items.filter(x => x.id !== it.id).slice().sort((a, b) => (a.location || '').localeCompare(b.location || '', 'ko') || a.name.localeCompare(b.name, 'ko')).map(x => `<option value="${esc(x.id)}"${x.id === it.backupId ? ' selected' : ''}>${esc(x.name)}${x.location ? ` · ${esc(x.location)}` : ''}</option>`).join('')}</select>
+                            <p class="inv-hint">예: 해동 부채살 ← 냉동고 부채살, 손질 아보카도 ← 후숙 아보카도. 그 품목에 재고가 있으면 "꺼내서 준비", 없으면 "주문 필요"로 알려 줍니다.</p>
+                        </div>
+                    </div>
+                </fieldset>
                 <div class="form-group"><label>메모</label><input name="memo" value="${esc(it.memo)}"></div>
                 ${isNew ? '' : `<div class="inv-item-actions">
                     <button type="button" class="btn outline-light btn-sm" data-act="receive">입고</button>
@@ -1230,6 +1373,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const keys = el.dataset.show.split(' ');
                     el.hidden = !keys.some(k => k === mode || k === ptype || k === measure || k === buy);
                 });
+                form.querySelector('[data-tight]').hidden = !form.elements.tight.checked;
             };
             form.addEventListener('change', syncVisibility);
             syncVisibility();
@@ -1261,6 +1405,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     purchaseUrl: form.elements.purchaseUrl.value.trim(),
                     searchKeyword: form.elements.searchKeyword.value.trim(),
                     memo: form.elements.memo.value.trim(),
+                    tight: form.elements.tight.checked,
+                    spareAt: parseInt(form.elements.spareAt.value, 10) || 0,
+                    backupId: form.elements.tight.checked ? form.elements.backupId.value : '',
                     expiryDate: measure === 'count' && form.elements.trackMode.value === 'fresh' ? form.elements.expiryDate.value : '',
                     orderState: it.orderState,
                     ...C.legacyFields(it.orderState, quantity, threshold),
@@ -1305,7 +1452,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const LOG_LABEL = { setup: '점검 설정 변경', made: '만들었음', opened: '개봉', ordered: '주문함', received: '입고', disposed: '폐기' };
+    const LOG_LABEL = { setup: '점검 설정 변경', made: '만들었음', opened: '개봉', ordered: '주문함', received: '입고', disposed: '폐기', 'spare-made': '예비 만듦', 'spare-used': '예비 다 씀' };
     async function loadItemLogs(itemId) {
         try {
             const snap = await db.collection('inventoryLogs').where('itemId', '==', itemId).limit(30).get();
@@ -1315,7 +1462,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const el = document.getElementById('inv-item-logs');
             if (!el || !logs.length) return;
             el.innerHTML = `<div class="inv-logs-title">최근 기록</div>` + logs.slice(0, 5).map(l =>
-                `<div>${mmdd(l.at)} ${hhmm(l.at)} ${LOG_LABEL[l.type] || esc(l.type)}${l.slotName ? ` ${esc(l.slotName)}` : ''}${l.qty ? ` ${l.qty}` : ''}${l.site ? ` ${esc(l.site)}` : ''}${l.price ? ` ${won(l.price)}` : ''}${l.empName ? ` (${esc(l.empName)})` : ''}</div>`
+                `<div>${mmdd(l.at)} ${hhmm(l.at)} ${LOG_LABEL[l.type] || esc(l.type)}${l.slotName ? ` ${esc(l.slotName)}` : ''}${l.amount ? ` ${esc(l.amount)}` : ''}${l.qty ? ` ${l.qty}` : ''}${l.site ? ` ${esc(l.site)}` : ''}${l.price ? ` ${won(l.price)}` : ''}${l.empName ? ` (${esc(l.empName)})` : ''}</div>`
             ).join('');
         } catch (e) { console.error(e); }
     }

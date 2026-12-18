@@ -281,3 +281,29 @@ test('zoneChecks and nextZone', () => {
   assert.strictEqual(C.nextZone(zones, checks, 2, 'loc:C').key, 'loc:A', 'wraps to front');
   assert.strictEqual(C.nextZone(zones, checks.concat([{ zone: 'loc:C', counts: {} }]), 1, 'loc:C'), null);
 });
+
+// ---------- 타이트 관리: 예비 ----------
+test('spareStatus only for tight items, by level threshold', () => {
+  const lv = (level, extra) => C.normalizeItem({ id: 'av', name: '아보카도', measure: 'level', stage: 'prep', tight: true, slots: [{ id: 'm', level }, { id: 'x', spare: true, level: 0 }], ...extra });
+  assert.strictEqual(C.spareStatus(C.normalizeItem({ id: 'a', name: 'A', quantity: 0, threshold: 3 }), {}), null, 'not tight');
+  assert.strictEqual(lv(2).spareAt, 1, 'default ¼');
+  assert.deepStrictEqual([C.spareStatus(lv(3), {}).kind, C.spareStatus(lv(2), {}).kind], ['ok', 'ok'], '½ 이상은 경고 없음');
+  assert.strictEqual(C.spareStatus(lv(1), {}).kind, 'order');
+  assert.strictEqual(C.spareStatus(lv(2, { spareAt: 2 }), {}).kind, 'order', 'spareAt ½');
+  const withSpare = lv(0, { spares: [{ id: 'p1', amount: '1/6 밧드', place: '냉장고(상)', by: '박준호' }] });
+  assert.strictEqual(C.spareStatus(withSpare, {}).kind, 'spare');
+  assert.strictEqual(C.spareStatus(withSpare, {}).need, false);
+});
+
+test('spareStatus uses linked backup item', () => {
+  const thaw = C.normalizeItem({ id: 't', name: '해동 부채살', quantity: 1, threshold: 2, unit: '팩', tight: true, backupId: 'f' });
+  const frozenHas = C.normalizeItem({ id: 'f', name: '부채살', location: '냉동고(하)', quantity: 2, unit: '팩' });
+  const frozenNone = C.normalizeItem({ id: 'f', name: '부채살', quantity: 0, unit: '팩' });
+  const st = C.spareStatus(thaw, { f: frozenHas });
+  assert.strictEqual(st.kind, 'backup');
+  assert.strictEqual(st.backup.text, '2팩');
+  assert.strictEqual(C.spareStatus(thaw, { f: frozenNone }).kind, 'order');
+  assert.strictEqual(C.spareStatus({ ...thaw, quantity: 2 }, { f: frozenNone }).kind, 'ok', 'not low');
+  const alerts = C.spareAlerts([thaw, C.normalizeItem({ id: 'z', name: 'Z', measure: 'level', tight: true, slots: [{ id: 'a', level: 0 }] })], { f: frozenHas });
+  assert.deepStrictEqual(alerts.map(a => a.item.id + ':' + a.status.kind), ['z:order', 't:backup']);
+});

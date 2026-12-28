@@ -10,7 +10,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
     <!-- Cache busting parameter -->
-    <link rel="stylesheet" href="styles.css?v=1.63">
+    <link rel="stylesheet" href="styles.css?v=1.64">
     
     <!-- PWA Settings -->
     <link rel="manifest" href="manifest.json">
@@ -370,14 +370,29 @@
                         <section class="inv-pane" id="inv-pane-check"></section>
                         <section class="inv-pane" id="inv-pane-order" hidden></section>
                         <section class="inv-pane" id="inv-pane-manage" hidden>
+                            <div id="inv-manage-items">
                             <div class="inv-manage-toolbar">
                                 <input type="search" id="inv-manage-search" placeholder="품목 검색">
                                 <button class="btn primary" id="inv-add-item-btn">품목 추가</button>
+                                <button class="inv-ghost" id="inv-history-btn">점검 이력</button>
                                 <button class="inv-ghost" id="manage-category-btn">분류 관리</button>
                                 <button class="inv-ghost" id="inv-settings-btn">위치·점검 설정</button>
                                 <button class="inv-ghost" id="toggle-disposal-btn">폐기 보관함</button>
                             </div>
                             <div id="inv-manage-body"></div>
+                            </div>
+                            <div id="inv-history" hidden>
+                                <div class="inv-zone-top">
+                                    <button type="button" class="inv-back" id="inv-history-back">‹ 품목 관리</button>
+                                    <h3 class="inv-hist-title">점검 이력</h3>
+                                </div>
+                                <div class="inv-hist-filter">
+                                    <label for="inv-history-date">날짜</label>
+                                    <input type="date" id="inv-history-date">
+                                    <button type="button" class="inv-ghost" id="inv-history-all" hidden>전체 보기</button>
+                                </div>
+                                <div id="inv-history-list"></div>
+                            </div>
                         </section>
                     </div>
                 </div>
@@ -869,8 +884,8 @@
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <!-- App Script -->
     <script src="app.js?v=1.72"></script>
-    <script src="inventory-core.js?v=1.5"></script>
-    <script src="inventory.js?v=1.10"></script>
+    <script src="inventory-core.js?v=1.6"></script>
+    <script src="inventory.js?v=1.11"></script>
     <script src="pwa-install.js?v=1.0"></script>
     
     <!-- PWA Service Worker Registration -->

@@ -42,10 +42,11 @@
     function reviveTs(k, v) { return v && typeof v === 'object' && 'ms' in v && Object.keys(v).length === 1 ? new Ts(v.ms) : v; }
 
     class Query {
-        constructor(coll, filters, order, lim) { this.coll = coll; this.filters = filters || []; this.order = order; this.lim = lim; }
-        where(f, op, v) { return new Query(this.coll, this.filters.concat([[f, op, v]]), this.order, this.lim); }
-        orderBy(f, dir) { return new Query(this.coll, this.filters, [f, dir || 'asc'], this.lim); }
-        limit(n) { return new Query(this.coll, this.filters, this.order, n); }
+        constructor(coll, filters, order, lim, after) { this.coll = coll; this.filters = filters || []; this.order = order; this.lim = lim; this.after = after; }
+        where(f, op, v) { return new Query(this.coll, this.filters.concat([[f, op, v]]), this.order, this.lim, this.after); }
+        orderBy(f, dir) { return new Query(this.coll, this.filters, [f, dir || 'asc'], this.lim, this.after); }
+        limit(n) { return new Query(this.coll, this.filters, this.order, n, this.after); }
+        startAfter(doc) { return new Query(this.coll, this.filters, this.order, this.lim, doc.id); }
         _docs() {
             let ids = Object.keys(store[this.coll] || {});
             let docs = ids.map(id => snapDoc(this.coll, id));
@@ -57,11 +58,17 @@
                 const val = (d) => { const x = d.data()[f]; return x && x.toMillis ? x.toMillis() : x; };
                 docs.sort((a, b) => (val(a) > val(b) ? 1 : -1) * (dir === 'desc' ? -1 : 1));
             }
+            if (this.after) docs = docs.slice(docs.findIndex(d => d.id === this.after) + 1);
             if (this.lim) docs = docs.slice(0, this.lim);
             return docs;
         }
         _snap() { const docs = this._docs(); return { docs, size: docs.length, empty: !docs.length, forEach: (fn) => docs.forEach(fn) }; }
-        get() { return Promise.resolve(this._snap()); }
+        get() {
+            const snap = this._snap();
+            window.__fake.reads.push({ coll: this.coll, n: snap.size });
+            if (window.__fake.failNextGet) { window.__fake.failNextGet = false; return Promise.reject(new Error('fake offline')); }
+            return Promise.resolve(snap);
+        }
         onSnapshot(cb) {
             const fn = () => cb(this._snap());
             listeners.add(fn); setTimeout(() => { try { fn(); } catch (e) { setTimeout(() => { throw e; }); } }, 0);
@@ -98,7 +105,7 @@
     firestore.Timestamp = { now: () => new Ts(Date.now()) };
     window.firebase = { initializeApp: () => ({}), firestore };
     window.__fake = {
-        store, Ts,
+        store, Ts, reads: [], failNextGet: false,
         seed(coll, id, data) { store[coll] = store[coll] || {}; store[coll][id] = data; notify(); },
         write(coll, id, data) { write(coll, id, data, true); notify(); },
     };

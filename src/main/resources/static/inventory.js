@@ -188,6 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     function switchTab(tab) {
         state.tab = tab;
+        if (history.open) showHistory(false);
         root.querySelectorAll('.inv-tab').forEach(b => {
             const on = b.dataset.tab === tab;
             b.classList.toggle('active', on);
@@ -1088,6 +1089,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ================= 품목 관리 =================
     function renderManage() {
+        if (history.open) return; // 이력을 보는 동안에는 품목 목록을 그리지 않는다
         const q = state.search.trim();
         const items = state.items.filter(i => !q || i.name.includes(q) || i.location.includes(q) || i.category.includes(q));
         const groups = C.groupForCheck(items, state.config.locations);
@@ -1118,28 +1120,148 @@ document.addEventListener('DOMContentLoaded', () => {
                             ? `<span class="inv-manage-qty inv-manage-lv">${it.slots.map(sl => esc(C.levelLabel(sl.level))).join(' · ')}</span>`
                             : `<span class="inv-manage-qty">${it.quantity}<span class="inv-muted"> / ${it.threshold}</span></span>`}
                     </button>`).join('')}
-            </div>`).join('') + (items.length ? '' : `<div class="inv-empty"><p>'${esc(q)}'에 맞는 품목이 없습니다.</p></div>`)
-            + `<div class="inv-group"><h4 class="inv-group-head"><span>최근 점검 기록</span></h4><div id="inv-recent-checks" class="inv-muted">불러오는 중...</div></div>`;
-        loadRecentChecks();
+            </div>`).join('') + (items.length ? '' : `<div class="inv-empty"><p>'${esc(q)}'에 맞는 품목이 없습니다.</p></div>`);
     }
 
-    async function loadRecentChecks() {
-        try {
-            const snap = await db.collection('inventoryChecks').orderBy('checkedAt', 'desc').limit(10).get();
-            const el = document.getElementById('inv-recent-checks');
-            if (!el) return;
-            const rows = [];
-            snap.forEach(doc => {
-                const d = doc.data(SNAP);
-                rows.push(`<div class="inv-check-log"><span>${esc(d.date || '')} ${hhmm(d.checkedAt)}</span><span>${esc(d.checkerName || '')}</span><span>${Object.keys(d.counts || {}).length}개 확인${(d.shortageIds || []).length ? `, 부족 ${d.shortageIds.length}` : ''}</span></div>`);
-            });
-            el.innerHTML = rows.length ? rows.join('') : '아직 점검 기록이 없습니다.';
-        } catch (e) {
-            console.error(e);
-            const el = document.getElementById('inv-recent-checks');
-            if (el) el.textContent = '점검 기록을 불러오지 못했습니다.';
+    // ---------- 점검 이력 ----------
+    // 비용: 열었을 때만 HISTORY_PAGE건씩 읽는다 (실시간 구독 없음)
+    const HISTORY_PAGE = 30;
+    const historyEl = document.getElementById('inv-history');
+    const historyList = document.getElementById('inv-history-list');
+    const historyDate = document.getElementById('inv-history-date');
+    const historyAll = document.getElementById('inv-history-all');
+    const history = { open: false, docs: [], last: null, more: false, status: 'idle', openIds: new Set(), seq: 0 };
+
+    function showHistory(on) {
+        history.open = on;
+        history.seq++; // 닫은 뒤 도착한 응답은 버린다
+        document.getElementById('inv-manage-items').hidden = on;
+        historyEl.hidden = !on;
+        if (on) {
+            historyDate.value = '';
+            historyDate.max = todayStr();
+            loadHistory(true);
+        } else {
+            renderManage();
         }
+        window.scrollTo({ top: 0 });
     }
+
+    async function loadHistory(reset) {
+        const seq = ++history.seq;
+        const date = historyDate.value;
+        if (reset) { history.docs = []; history.last = null; history.more = false; history.openIds.clear(); }
+        history.status = 'loading';
+        historyAll.hidden = !date;
+        renderHistory();
+        try {
+            const col = db.collection('inventoryChecks');
+            let q;
+            if (date) {
+                q = col.where('date', '==', date);
+            } else {
+                q = col.orderBy('checkedAt', 'desc');
+                if (history.last) q = q.startAfter(history.last);
+                q = q.limit(HISTORY_PAGE);
+            }
+            const snap = await q.get();
+            if (seq !== history.seq) return;
+            const docs = [];
+            snap.forEach(doc => docs.push({ id: doc.id, ...doc.data(SNAP) }));
+            if (date) docs.sort((a, b) => (C.toMillis(b.checkedAt) || 0) - (C.toMillis(a.checkedAt) || 0));
+            history.docs = history.docs.concat(docs);
+            history.last = snap.docs[snap.docs.length - 1] || history.last;
+            history.more = !date && snap.docs.length === HISTORY_PAGE;
+            history.status = 'done';
+        } catch (e) {
+            if (seq !== history.seq) return;
+            console.error(e);
+            history.status = 'error';
+        }
+        renderHistory();
+    }
+
+    function historyPartHtml(p) {
+        const label = p.label ? `<span class="inv-muted">${esc(p.label)}</span> ` : '';
+        if (p.diff === 0 || p.before === null) return `<span class="inv-hist-qty">${label}<b>${esc(p.after)}</b></span>`;
+        return `<span class="inv-hist-qty">${label}${esc(p.before)} <span aria-hidden="true">→</span><span class="inv-sr">에서</span> <b class="${p.diff < 0 ? 'is-down' : 'is-up'}">${esc(p.after)}</b></span>`;
+    }
+
+    function historyDetailHtml(d) {
+        const shortTag = (r) => (r.short ? ' <span class="inv-hist-short">부족</span>' : '');
+        const changed = d.changed.map(r => `
+            <li><span class="inv-hist-name">${esc(r.name)}${shortTag(r)}</span>
+                <span class="inv-hist-qtys">${r.parts.map(historyPartHtml).join('')}</span></li>`).join('');
+        const same = d.same.map(r => `
+            <li><span class="inv-hist-name">${esc(r.name)}${shortTag(r)}</span>
+                <span class="inv-hist-qtys">${r.parts.map(historyPartHtml).join('')}</span></li>`).join('');
+        return (changed ? `<h5>수량이 바뀐 품목 ${d.changed.length}개</h5><ul>${changed}</ul>` : '')
+            + (same ? `<h5>지난번 그대로 ${d.same.length}개</h5><ul class="is-same">${same}</ul>` : '')
+            + (d.total ? '' : '<p class="inv-muted">저장된 품목이 없습니다.</p>');
+    }
+
+    function renderHistory() {
+        const today = todayStr();
+        const groups = C.groupChecksByDate(history.docs);
+        let html = groups.map((g, gi) => {
+            // 더 불러올 기록이 있으면 마지막 날짜는 건수가 덜 세어졌을 수 있어 표시하지 않는다
+            const partial = history.more && gi === groups.length - 1;
+            return `
+            <section class="inv-group">
+                <h4 class="inv-group-head"><span>${g.date === today ? '오늘 ' : ''}${esc(C.dateLabel(g.date, today))}</span>${partial ? '' : `<span class="inv-group-count">${g.checks.length}건</span>`}</h4>
+                <div class="inv-hist-day">${g.checks.map(c => {
+                    const d = C.checkDetail(c, state.byId);
+                    const open = history.openIds.has(c.id);
+                    return `
+                    <div class="inv-hist-item">
+                        <button type="button" class="inv-hist-row" data-check="${esc(c.id)}" aria-expanded="${open}" aria-controls="inv-hist-${esc(c.id)}">
+                            <span class="inv-hist-time">${hhmm(c.checkedAt)}</span>
+                            <span class="inv-hist-main">
+                                <span class="inv-hist-who">${esc(c.checkerName || '이름 없음')}</span>
+                                <span class="inv-hist-zone">${esc(d.title)}, ${d.total}개 확인</span>
+                            </span>
+                            <span class="inv-hist-sum">
+                                <span class="${d.changed.length ? 'inv-hist-changed' : 'inv-muted'}">${d.changed.length ? `${d.changed.length}개 바뀜` : '그대로'}</span>
+                                ${d.shortage ? `<span class="inv-hist-short">부족 ${d.shortage}</span>` : ''}
+                            </span>
+                            <span class="inv-hist-chev" aria-hidden="true"></span>
+                        </button>
+                        <div class="inv-hist-detail" id="inv-hist-${esc(c.id)}"${open ? '' : ' hidden'}>${open ? historyDetailHtml(d) : ''}</div>
+                    </div>`;
+                }).join('')}</div>
+            </section>`;
+        }).join('');
+        if (history.status === 'loading') {
+            html += '<p class="inv-hist-note inv-muted" role="status">불러오는 중...</p>';
+        } else if (history.status === 'error') {
+            html += `<div class="inv-hist-note"><p>점검 이력을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p><button type="button" class="inv-ghost" data-act="hist-retry">다시 불러오기</button></div>`;
+        } else if (!groups.length) {
+            html += `<div class="inv-empty"><p>${historyDate.value ? '이 날짜에는 점검 기록이 없습니다.' : '아직 점검 기록이 없습니다.'}</p><p class="inv-muted">${historyDate.value ? '다른 날짜를 고르거나 전체 보기를 눌러 주세요.' : '점검 탭에서 구역을 저장하면 여기에 쌓입니다.'}</p></div>`;
+        } else if (history.more) {
+            html += '<button type="button" class="inv-ghost inv-hist-more" data-act="hist-more">이전 기록 더 보기</button>';
+        }
+        historyList.innerHTML = html;
+    }
+
+    document.getElementById('inv-history-btn').addEventListener('click', () => requireAdmin(() => showHistory(true)));
+    document.getElementById('inv-history-back').addEventListener('click', () => showHistory(false));
+    historyDate.addEventListener('change', () => loadHistory(true));
+    historyAll.addEventListener('click', () => { historyDate.value = ''; loadHistory(true); });
+    historyList.addEventListener('click', (ev) => {
+        const act = ev.target.closest('[data-act]');
+        if (act) { loadHistory(false); return; } // 더 보기 · 다시 불러오기: 읽은 데까지는 두고 이어서
+        const row = ev.target.closest('.inv-hist-row');
+        if (!row) return;
+        const id = row.dataset.check;
+        const check = history.docs.find(c => c.id === id);
+        if (!check) return;
+        const open = !history.openIds.has(id);
+        if (open) history.openIds.add(id); else history.openIds.delete(id);
+        row.setAttribute('aria-expanded', String(open));
+        const box = row.nextElementSibling;
+        box.innerHTML = open ? historyDetailHtml(C.checkDetail(check, state.byId)) : '';
+        box.hidden = !open;
+    });
 
     document.getElementById('inv-manage-search').addEventListener('input', (e) => {
         state.search = e.target.value;

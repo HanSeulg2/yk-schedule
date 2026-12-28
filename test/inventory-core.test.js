@@ -307,3 +307,46 @@ test('spareStatus uses linked backup item', () => {
   const alerts = C.spareAlerts([thaw, C.normalizeItem({ id: 'z', name: 'Z', measure: 'level', tight: true, slots: [{ id: 'a', level: 0 }] })], { f: frozenHas });
   assert.deepStrictEqual(alerts.map(a => a.item.id + ':' + a.status.kind), ['z:order', 't:backup']);
 });
+
+test('checkDetail splits changed and unchanged items', () => {
+  const byId = {
+    a: C.normalizeItem({ id: 'a', name: '양파(새 이름)', unit: '개' }),
+    lv: C.normalizeItem({ id: 'lv', name: '양배추', measure: 'level', slots: [{ id: 's2', name: '냉장고' }, { id: 's1', name: '포케' }] }),
+  };
+  const d = C.checkDetail({
+    zone: 'loc:냉장고', zoneTitle: '냉장고', shortageIds: ['a'],
+    counts: {
+      a: { name: '양파', before: 6, after: 4 },
+      gone: { name: '지운 품목', before: 2, after: 2 },
+      lv: { name: '양배추', levelsBefore: { s1: 4, s2: 2 }, levelsAfter: { s1: 1, s2: 2 } },
+    },
+  }, byId);
+  assert.strictEqual(d.title, '냉장고');
+  assert.deepStrictEqual([d.total, d.shortage], [3, 1]);
+  assert.deepStrictEqual(d.changed.map(r => r.name), ['양배추', '양파'], '점검 당시 이름');
+  assert.deepStrictEqual(d.changed[0].parts, [
+    { label: '냉장고', before: '½', after: '½', diff: 0 },
+    { label: '포케', before: '가득', after: '¼', diff: -3 },
+  ]);
+  assert.deepStrictEqual(d.changed[1].parts, [{ label: '', before: '6개', after: '4개', diff: -2 }]);
+  assert.strictEqual(d.changed[1].short, true);
+  assert.deepStrictEqual(d.same.map(r => [r.name, r.parts[0].after]), [['지운 품목', '2']]);
+});
+
+test('checkDetail tolerates old and incomplete records', () => {
+  const d = C.checkDetail({ counts: { x: { name: 'X', after: 3 }, y: { levelsAfter: { q: 0, r: 4 } } } }, {});
+  assert.strictEqual(d.title, '전체 점검');
+  assert.strictEqual(d.changed.length, 0);
+  assert.deepStrictEqual(d.same.map(r => r.parts.map(p => [p.label, p.before, p.after])), [
+    [['칸 1', null, '없음'], ['칸 2', null, '가득']], [['', null, '3']],
+  ]);
+  assert.strictEqual(C.checkDetail(null, {}).total, 0);
+});
+
+test('groupChecksByDate keeps order, dateLabel shows year only when different', () => {
+  const g = C.groupChecksByDate([{ id: 1, date: '2026-12-28' }, { id: 2, date: '2026-12-27' }, { id: 3, date: '2026-12-27' }]);
+  assert.deepStrictEqual(g.map(x => [x.date, x.checks.length]), [['2026-12-28', 1], ['2026-12-27', 2]]);
+  assert.strictEqual(C.dateLabel('2026-12-28', '2026-12-30'), '12월 28일 (월)');
+  assert.strictEqual(C.dateLabel('2026-12-28', '2027-01-02'), '2026년 12월 28일 (월)');
+  assert.strictEqual(C.dateLabel('', '2027-01-02'), '날짜 없음');
+});

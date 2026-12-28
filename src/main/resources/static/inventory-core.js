@@ -320,6 +320,77 @@
         return { updates, shortageIds, clearedIds, unconfirmed, handoverSuggest };
     }
 
+    // ---------- 점검 이력 ----------
+    // 점검 기록 1건을 화면용으로 정리: 달라진 품목과 그대로인 품목을 나눈다.
+    // 품목 이름은 점검 당시 이름을 쓰고, 단위와 칸 이름만 현재 품목에서 가져온다 (지워진 품목이면 생략).
+    function checkDetail(check, byId) {
+        const c = check || {};
+        const short = new Set(c.shortageIds || []);
+        const changed = [];
+        const same = [];
+        Object.entries(c.counts || {}).forEach(([id, v]) => {
+            const cnt = v || {};
+            const it = byId && byId[id];
+            const row = { id, name: cnt.name || (it && it.name) || '(이름 없음)', short: short.has(id), parts: [] };
+            if (cnt.levelsAfter) {
+                const before = cnt.levelsBefore || {};
+                const slotIds = Object.keys(cnt.levelsAfter);
+                const order = it ? it.slots.map(sl => sl.id) : [];
+                const rank = (sid) => { const i = order.indexOf(sid); return i >= 0 ? i : order.length; };
+                slotIds.sort((a, b) => rank(a) - rank(b));
+                slotIds.forEach((sid, i) => {
+                    const slot = it && it.slots.find(sl => sl.id === sid);
+                    const a = cnt.levelsAfter[sid];
+                    const b = before[sid];
+                    row.parts.push({
+                        label: (slot && slot.name) || (slotIds.length > 1 ? `칸 ${i + 1}` : ''),
+                        before: b === undefined ? null : levelLabel(b),
+                        after: levelLabel(a),
+                        diff: b === undefined ? 0 : a - b,
+                    });
+                });
+            } else {
+                const unit = (it && it.unit) || '';
+                const known = Number.isFinite(cnt.before);
+                row.parts.push({
+                    label: '',
+                    before: known ? `${cnt.before}${unit}` : null,
+                    after: `${cnt.after === undefined ? '' : cnt.after}${unit}`,
+                    diff: known && Number.isFinite(cnt.after) ? cnt.after - cnt.before : 0,
+                });
+            }
+            (row.parts.some(p => p.diff !== 0) ? changed : same).push(row);
+        });
+        const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+        changed.sort(byName);
+        same.sort(byName);
+        return {
+            title: c.zoneTitle || '전체 점검',
+            changed, same, total: changed.length + same.length, shortage: short.size,
+        };
+    }
+
+    // 최신순 점검 기록을 날짜별로 묶는다
+    function groupChecksByDate(checks) {
+        const groups = [];
+        (checks || []).forEach(c => {
+            const date = c.date || '';
+            let g = groups.find(x => x.date === date);
+            if (!g) { g = { date, checks: [] }; groups.push(g); }
+            g.checks.push(c);
+        });
+        return groups;
+    }
+
+    // '2026-12-28' → '12월 28일 (월)', 올해가 아니면 연도를 붙인다
+    function dateLabel(date, today) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+        if (!m) return '날짜 없음';
+        const day = '일월화수목금토'[new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+        const text = `${+m[2]}월 ${+m[3]}일 (${day})`;
+        return String(today || '').slice(0, 4) === m[1] ? text : `${m[1]}년 ${text}`;
+    }
+
     function startOfDay(ms) {
         const d = new Date(ms);
         d.setHours(0, 0, 0, 0);
@@ -418,6 +489,7 @@
         computeCheckResult, freshInfo, expiryInfo, countExpiring, searchUrls, groupForOrder, receivePatch,
         STAGES, STAGE_LABEL, LEVEL_LABELS, MAX_LEVEL, levelLabel, isInHouse, slotNeeds, slotTitle,
         makeList, makeEntries, applyMade, filterNewSuggestions, slotAgeInfo, newSlotId, entryKey,
+        checkDetail, groupChecksByDate, dateLabel,
         isTouched, zoneDraft, zoneChecks, nextZone,
         normalizeSpares, newSpareId, isLow, stockText, hasStock, spareStatus, spareAlerts,
     };
